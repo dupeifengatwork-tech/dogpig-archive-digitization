@@ -1,0 +1,2694 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掃描檔黑邊裁切＋轉向＋合成</title>
+<style>
+  :root { --ink:#1f2328; --mute:#656d76; --line:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --warn:#9a6700; --err:#cf222e; --acc:#0b5cad; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.6 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; color:var(--ink); background:#fff; }
+  main { max-width: 1280px; margin: 0 auto; padding: 28px 24px 120px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--mute); margin: 0 0 20px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; background:#fff; }
+  .rule { background: var(--bg); }
+  .rule ul { margin: 4px 0 0; padding-left: 20px; }
+  .rule code, kbd { background:#fff; border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:13px; font-family: inherit; }
+  button { font: inherit; border-radius:8px; border:1px solid var(--line); background:#fff; padding:7px 14px; cursor:pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color:#fff; font-weight:600; }
+  button.danger { background: var(--err); border-color: var(--err); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  label { display:inline-flex; gap:6px; align-items:center; }
+  input[type=text] { font:inherit; width:90px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; }
+  #folderName { font-weight:600; }
+  progress { width: 100%; height: 14px; }
+  .small { font-size:13px; color: var(--mute); }
+  .hidden { display:none !important; }
+
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin: 8px 0 14px; }
+  .tabs button { padding:4px 12px; font-size:14px; }
+  .tabs button.on { background: var(--ink); color:#fff; border-color: var(--ink); }
+
+  #grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(580px, 1fr)); gap:14px; }
+  .item { border:2px solid var(--line); border-radius:10px; padding:10px 12px; background:#fff; outline:none; }
+  .item:focus { box-shadow: 0 0 0 3px #0b5cad55; }
+  .item.d-ok { border-color: var(--ok); background:#f3fbf5; }
+  .item.d-reject { border-color: var(--err); background:#fff6f6; }
+  .item.done { opacity:.6; }
+  .ihead { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .iname { font-weight:700; }
+  .badge { font-size:12px; border-radius:10px; padding:1px 8px; border:1px solid currentColor; white-space:nowrap; }
+  .b-high { color: var(--ok); } .b-check { color: var(--warn); } .b-none { color: var(--mute); } .b-err { color: var(--err); } .b-prev { color: var(--acc); }
+  .pics { display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin:8px 0; }
+  .pic { background: repeating-conic-gradient(#ddd 0% 25%, #f4f4f4 0% 50%) 50% / 16px 16px; border-radius:6px; height: 300px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; cursor: zoom-in; }
+  .pic canvas { max-width:100%; max-height:100%; display:block; }
+  .pic .cap { position:absolute; left:6px; top:4px; font-size:12px; background:#fffc; border-radius:4px; padding:0 5px; }
+  .notes { font-size:13px; color: var(--warn); min-height: 1.2em; }
+  .notes.info { color: var(--mute); }
+  .ctrls { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .ctrls button { padding:4px 10px; font-size:14px; }
+  .ctrls .sp { flex:1; }
+  .ctrls button.ok.on { background: var(--ok); color:#fff; border-color: var(--ok); }
+  .ctrls button.rej.on { background: var(--err); color:#fff; border-color: var(--err); }
+  .ctrls button.crop.on { background: #e7f0fb; border-color: var(--acc); }
+  .meta { font-size:12px; color: var(--mute); }
+
+  #bar { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); padding:10px 24px; box-shadow: 0 -2px 8px #0001; }
+  #bar .inner { max-width:1280px; margin:0 auto; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  #bar .count { font-weight:600; }
+
+  #lightbox { position:fixed; inset:0; background:#000d; display:flex; align-items:center; justify-content:center; z-index:10; cursor: zoom-out; }
+  #lightbox canvas { max-width:96vw; max-height:92vh; background:#888; }
+  #lightbox .cap { position:fixed; top:8px; left:12px; color:#fff; font-size:14px; }
+  table.log { width:100%; border-collapse: collapse; font-size:13px; }
+  table.log td, table.log th { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+  .st-ok { color: var(--ok); } .st-err { color: var(--err); } .st-skip { color: var(--mute); }
+
+  #editor { position:fixed; inset:0; background:#1b1d21; z-index:20; display:flex; flex-direction:column; color:#eee; }
+  #editor .bar { display:flex; gap:10px; align-items:center; padding:8px 14px; background:#2a2d33; flex-wrap:wrap; }
+  #editor .bar button { padding:4px 10px; font-size:14px; }
+  #editor .bar .name { font-weight:700; }
+  #editor .bar .info { font-size:13px; color:#cfd3d8; }
+  #editor .body { flex:1; display:flex; gap:12px; padding:10px 14px; min-height:0; }
+  #editor .main { flex:1; display:flex; align-items:center; justify-content:center; min-width:0; min-height:0; }
+  #edCanvas { width:100%; height:100%; display:block; background:#000; }
+  #editor .main { position:relative; overflow:hidden; }
+  #editor .zoom { display:inline-flex; gap:4px; align-items:center; }
+  #editor .zoom b { min-width:48px; text-align:center; display:inline-block; }
+  #edSeamBox { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 14px; background:#23262b; border-top:1px solid #333; }
+  #edSeamBox button { padding:3px 9px; font-size:13px; background:#30343a; color:#eee; border-color:#555; }
+  #edSeamBox button.on { background:#7a1f1a; border-color:#ff3b30; }
+  #edSeams { display:inline-flex; gap:6px; flex-wrap:wrap; }
+  #editor .loupes { width:380px; display:grid; grid-template-rows:repeat(4, 1fr); gap:8px; min-height:0; }
+  #editor .loupe { background:#000; border:2px solid #444; border-radius:6px; position:relative; overflow:hidden; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  #editor .loupe.sel { border-color:#ff3b30; }
+  #editor .loupe span { position:absolute; left:6px; top:3px; font-size:12px; background:#000a; padding:0 5px; border-radius:4px; }
+  #editor .loupe canvas { max-width:100%; max-height:100%; }
+  #editor .help { font-size:12px; color:#aab; padding:0 14px 8px; }
+  .ctrls button.edit.on { background:#fff4d6; border-color: var(--warn); }
+  .item.absorbed { display:none !important; }
+  .item.stitch { border-style: double; border-width: 4px; }
+  .b-stitch { color:#0e7490; }
+  .seams { color:#0e7490; margin:2px 0 4px; }
+  .renum { display:block; margin:2px 0 4px; color: var(--ink); }
+  .renum .rplan { color: var(--mute); }
+  .pickno:not(:empty) { display:inline-block; min-width:22px; height:22px; line-height:22px; text-align:center; border-radius:11px; background:#0e7490; color:#fff; font-size:13px; margin-right:6px; }
+  .item.picked { border-color:#0e7490; box-shadow: 0 0 0 3px #0e749055; }
+  body.picking .item { cursor: copy; }
+  #pickBar { position:sticky; top:0; z-index:5; background:#ecfeff; border-color:#0e7490; }
+  #pickBar button.on { background:#0e7490; color:#fff; border-color:#0e7490; }
+  #pickMsg { color: var(--err); }
+  table.ov td:first-child { white-space:nowrap; font-weight:600; }
+  table.ov td:nth-child(2) { white-space:nowrap; }
+  .ov-done { color: var(--ok); } .ov-modified { color: var(--warn); } .ov-rej_mod { color: var(--mute); } .ov-rej { color: var(--err); } .ov-new { color: var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <h1>掃描檔黑邊裁切＋轉向</h1>
+  <p class="sub">自動裁掉掃描黑邊、拉正歪斜；方向由你在確認畫面調整。確認過的檔案才會覆蓋原檔。（v4.1，2026-12-07：新增分次掃描合成、手動調整可縮放、依指紋跳過已處理檔案）</p>
+
+  <div class="card rule">
+    <b>處理規則</b>
+    <ul>
+      <li>找出掃描黑底的紙緣後裁切；5° 以內的歪斜自動拉正，並裁掉轉出來的空角。只露出細黑邊時，0.3° 以下的歪斜不拉正（估不準，拉錯反而會切到字）。</li>
+      <li>四邊都再往內切短邊的 1%（約 8–40px），一併修掉邊緣的細黑邊。遇到文字會停在離字 3px；因此切不滿的邊會標「需檢查」。</li>
+      <li>只有一邊有黑區（貼邊的黑色設計）不裁。深色作品放在黑底、紙緣分不清的，最多只切 3%，寧可留黑邊，標「需檢查」交給手修。</li>
+      <li>沒有黑邊、也沒有細黑邊的檔案標「看起來已修過」，預設不裁；需要的話按「裁切」打開。</li>
+      <li>方向不自動判斷（直排中文容易誤判），在確認畫面用按鈕或快捷鍵轉。</li>
+      <li><b>跳過已處理：</b>選好資料夾後會先算每個檔案的指紋（checksum），跟紀錄比對，顯示這一冊的進度。已處理、之後又改過、退回後改過的檔案自動跳過；重掃過的同名檔會被當成新檔。只用 FastStone 處理過的檔案，可以按「登記為已處理」，之後就會跳過。</li>
+      <li><b>合成：</b>比掃描器長的摺頁、海報分次掃描時，按「合成（M）」，依序點選片段（第一張在最上面或最左邊），再按「建立合成」。有重疊會自動對位；找不到可靠的重疊（例如重疊太窄、上下連續的光暈）會改用紙緣對接並標「需檢查」，請在手動調整裡用 5–9 選接縫、方向鍵移動。覆蓋時每一片原檔都先備份到 <code>_to_delete</code>，合成檔沿用第一片的檔名；勾選「後面的頁自動補號」會把同一件後面的頁往前補號。</li>
+      <li>輸出沿用原檔名：JPEG 壓縮的 TIFF 存成 JPEG 品質 90、4:4:4（與 FastStone 相同）；未壓縮的 TIFF 存成無損 Deflate。保留 dpi 與 ICC。</li>
+      <li>自動結果不理想時，按「✎ 手動調整」直接拖曳裁切框、微調角度，套用後即算確認；每一邊調了多少會記在紀錄檔。真的修不好再退回，退回的檔案原封不動，可以再用 FastStone 處理。每次動作都記在資料夾裡的 <code>_黑邊轉向紀錄.csv</code>，下次開啟會略過已覆蓋過的檔案。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button id="pick" class="primary">選擇資料夾</button>
+      <span id="folderName" class="small">尚未選擇</span>
+    </div>
+    <div id="ovWrap" class="hidden" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between"><b>這一冊的進度</b><span id="ovProg" class="small"></span></div>
+      <div id="ovBody"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="ovOnlyNew">只處理新檔（自動填件號範圍）</button>
+        <button id="ovRegAll">把所有新檔登記為已處理</button>
+        <span class="small">或件號 <input type="text" id="regFrom" placeholder="從"> ～ <input type="text" id="regTo" placeholder="到"></span>
+        <button id="ovRegRange">登記這個範圍的新檔</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span>件號：
+        <label><input type="radio" name="rmode" id="rAll" value="all" checked> 全部</label>
+        <label><input type="radio" name="rmode" id="rSome" value="range"> 範圍</label>
+        <input type="text" id="rFrom" placeholder="從" disabled> ～ <input type="text" id="rTo" placeholder="到" disabled>
+      </span>
+      <label><input type="checkbox" id="incRej"> 包含退回過的檔案</label>
+      <label><input type="checkbox" id="incDone"> 全部重新分析（包含已處理過的檔案）</label>
+      <button id="scan" disabled>開始分析</button>
+    </div>
+    <div class="small" style="margin-top:6px">件號看檔名倒數第二段數字，例如 30～31 只處理 YJC_17_030_xx 與 YJC_17_031_xx。</div>
+    <div id="progWrap" class="hidden" style="margin-top:10px"><progress id="prog" value="0" max="1"></progress><div id="progText" class="small"></div></div>
+  </div>
+
+  <div id="reviewWrap" class="hidden">
+    <div class="row" style="justify-content:space-between">
+      <div class="tabs" id="tabs"></div>
+      <div class="row">
+        <button id="stitchBtn">合成（M）</button>
+        <button id="okHigh">有把握的全部設為確認</button>
+      </div>
+    </div>
+    <div class="small" style="margin-bottom:8px">快捷鍵（先點選一張）：<kbd>A</kbd> 左轉 <kbd>D</kbd> 右轉 <kbd>S</kbd> 轉 180° <kbd>C</kbd> 裁切開／關 <kbd>E</kbd> 手動調整 <kbd>M</kbd> 合成 <kbd>U</kbd> 取消合成 <kbd>Enter</kbd> 確認 <kbd>X</kbd> 退回 <kbd>Z</kbd> 放大看處理後 <kbd>←</kbd><kbd>→</kbd> 上一張／下一張</div>
+    <div id="pickBar" class="card hidden">
+      <div class="row">
+        <b>合成：依序點選片段</b>
+        <button id="pickV">上下接</button><button id="pickH">左右接</button>
+        <span class="small" id="pickHint"></span>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <span>已選：<span id="pickList"></span></span>
+        <span style="flex:1"></span>
+        <span id="pickMsg" class="small"></span>
+        <button id="pickCancel">取消（Esc）</button>
+        <button id="pickGo" class="primary" disabled>建立合成（Enter）</button>
+      </div>
+      <div class="small" style="margin-top:4px">點卡片加入或移除；也可以用 <kbd>←</kbd><kbd>→</kbd> 移到卡片上按 <kbd>M</kbd> 或空白鍵。只能合成同一件的檔案。</div>
+    </div>
+    <div id="grid"></div>
+  </div>
+
+  <div id="resultWrap" class="card hidden">
+    <b>覆蓋結果</b> <span id="resultSum"></span>
+    <div id="pdfWarn" class="small" style="margin:6px 0"></div>
+    <table class="log"><thead><tr><th>檔名</th><th>結果</th><th>說明</th></tr></thead><tbody id="resultBody"></tbody></table>
+  </div>
+</main>
+
+<div id="bar" class="hidden"><div class="inner">
+  <span class="count" id="cnt"></span>
+  <span class="small" id="cnt2"></span>
+  <span style="flex:1"></span>
+  <button id="commit" class="danger" disabled>覆蓋已確認的檔案</button>
+</div></div>
+
+
+<div id="editor" class="hidden">
+  <div class="bar">
+    <span class="name" id="edName"></span>
+    <span>角度 <b id="edAngle">0°</b></span>
+    <button id="edRotL" title="[">⟲ 0.1°</button><button id="edRotR" title="]">⟳ 0.1°</button>
+    <span class="zoom"><button id="edZoomOut" title="-">－</button><b id="edZoom">100%</b><button id="edZoomIn" title="+">＋</button><button id="edZoomFit" title="0">整張（0）</button></span>
+    <span class="info" id="edInfo"></span>
+    <span style="flex:1"></span>
+    <span class="info" id="edHint"></span>
+    <button id="edReset">還原自動結果</button>
+    <button id="edCancel">取消（Esc）</button>
+    <button id="edApply" class="primary">套用並確認（Enter）</button>
+  </div>
+  <div id="edSeamBox" class="hidden"><span>接縫：</span><span id="edSeams"></span><button id="edSeamMode" disabled>先選一條接縫</button></div>
+  <div class="body">
+    <div class="main"><canvas id="edCanvas"></canvas></div>
+    <div class="loupes">
+      <div class="loupe"><span>上邊（2）</span><canvas id="edL_top" width="360" height="170"></canvas></div>
+      <div class="loupe"><span>下邊（4）</span><canvas id="edL_bottom" width="360" height="170"></canvas></div>
+      <div class="loupe"><span>左邊（1）</span><canvas id="edL_left" width="360" height="170"></canvas></div>
+      <div class="loupe"><span>右邊（3）</span><canvas id="edL_right" width="360" height="170"></canvas></div>
+    </div>
+  </div>
+  <div class="help"><b>縮放：</b>在左圖上滾滑鼠滾輪放大縮小（以游標為中心），按住空白鍵或滑鼠中鍵拖曳移動畫面，<kbd>0</kbd> 回到整張，<kbd>+</kbd> <kbd>-</kbd> 也可以縮放。<br>拖曳綠色邊線調整裁切範圍；點一條邊（或按 1 左、2 上、3 右、4 下）選取後，用方向鍵微調 2px（按住 Shift 為 10px）。<kbd>[</kbd> <kbd>]</kbd> 調角度 0.1°（Shift 為 0.5°）。右側放大鏡是原尺寸，顯示四條邊的中段。<span id="edHelpStitch" class="hidden"><br><b>合成：</b>按 <kbd>5</kbd>–<kbd>9</kbd> 選接縫（藍虛線，選到變紅），方向鍵移動接縫後面的片段 2px（Shift 10px），<kbd>[</kbd> <kbd>]</kbd> 旋轉後面的片段 0.05°（Shift 0.25°）；按 1–4 回到調裁切框。</span></div>
+</div>
+
+<div id="lightbox" class="hidden"><div class="cap" id="lbCap"></div><canvas id="lbCanvas"></canvas></div>
+
+<script>
+// ===== jpegtables.js =====
+// 以下常數取自 libjpeg 標準表（JPEG 規格 Annex K）
+const QT_LUM = [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99];
+const QT_CHR = [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99];
+const DC_LUM_BITS = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]; const DC_LUM_VALS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const AC_LUM_BITS = [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125]; const AC_LUM_VALS = [1, 2, 3, 0, 4, 17, 5, 18, 33, 49, 65, 6, 19, 81, 97, 7, 34, 113, 20, 50, 129, 145, 161, 8, 35, 66, 177, 193, 21, 82, 209, 240, 36, 51, 98, 114, 130, 9, 10, 22, 23, 24, 25, 26, 37, 38, 39, 40, 41, 42, 52, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250];
+const DC_CHR_BITS = [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]; const DC_CHR_VALS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const AC_CHR_BITS = [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 119]; const AC_CHR_VALS = [0, 1, 2, 3, 17, 4, 5, 33, 49, 6, 18, 65, 81, 7, 97, 113, 19, 34, 50, 129, 8, 20, 66, 145, 161, 177, 193, 9, 35, 51, 82, 240, 21, 98, 114, 209, 10, 22, 36, 52, 225, 37, 241, 23, 24, 25, 26, 38, 39, 40, 41, 42, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 130, 131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 226, 227, 228, 229, 230, 231, 232, 233, 234, 242, 243, 244, 245, 246, 247, 248, 249, 250];
+const ZIGZAG = [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63];
+
+// ===== jpegenc.js =====
+// ===== Baseline JPEG 編碼器（4:4:4，不降色度取樣） =====
+// 瀏覽器內建的 canvas JPEG 固定 4:2:0；FastStone 存的是 4:4:4，這裡自己編碼以保持一致。
+// 輸入 RGBA（Uint8ClampedArray）或灰階；輸出完整 JFIF JPEG（Uint8Array）。
+
+function jpegScaleQT(base, q) {
+  q = Math.min(100, Math.max(1, q | 0));
+  const s = q < 50 ? 5000 / q : 200 - q * 2;
+  return base.map((v) => Math.min(255, Math.max(1, Math.floor((v * s + 50) / 100))));
+}
+function jpegHuff(bits, vals) {
+  // 回傳 code[val], len[val]
+  const code = new Int32Array(256), len = new Int32Array(256);
+  let c = 0, k = 0;
+  for (let l = 1; l <= 16; l++) {
+    for (let i = 0; i < bits[l - 1]; i++) { code[vals[k]] = c; len[vals[k]] = l; c++; k++; }
+    c <<= 1;
+  }
+  return { code, len };
+}
+const AASF = [1.0, 1.387039845, 1.306562965, 1.175875602, 1.0, 0.785694958, 0.5411961, 0.275899379];
+
+function encodeJpeg(px, width, height, opts = {}) {
+  const quality = opts.quality || 90;
+  const gray = !!opts.gray;          // px 為每像素 1 byte
+  const stride = gray ? 1 : 4;       // RGBA
+  const dpi = opts.dpi || [300, 300];
+  const ncomp = gray ? 1 : 3;
+  const qtL = jpegScaleQT(QT_LUM, quality), qtC = jpegScaleQT(QT_CHR, quality);
+  const mkF = (qt) => { const f = new Float64Array(64); for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) f[r * 8 + c] = 1 / (qt[r * 8 + c] * AASF[r] * AASF[c] * 8); return f; };
+  const fL = mkF(qtL), fC = mkF(qtC);
+  const hDCL = jpegHuff(DC_LUM_BITS, DC_LUM_VALS), hACL = jpegHuff(AC_LUM_BITS, AC_LUM_VALS);
+  const hDCC = jpegHuff(DC_CHR_BITS, DC_CHR_VALS), hACC = jpegHuff(AC_CHR_BITS, AC_CHR_VALS);
+
+  // 輸出緩衝
+  let out = new Uint8Array(Math.max(1 << 16, (width * height * ncomp) >> 2)), op = 0;
+  const ensure = (n) => { if (op + n > out.length) { const o = new Uint8Array(Math.max(out.length * 2, op + n)); o.set(out.subarray(0, op)); out = o; } };
+  const byte = (b) => { ensure(1); out[op++] = b; };
+  const word = (w) => { ensure(2); out[op++] = (w >> 8) & 255; out[op++] = w & 255; };
+  let bitBuf = 0, bitCnt = 0;
+  const writeBits = (code, len) => {
+    bitBuf = (bitBuf << len) | (code & ((1 << len) - 1)); bitCnt += len;
+    while (bitCnt >= 8) {
+      const b = (bitBuf >> (bitCnt - 8)) & 255; ensure(2); out[op++] = b; if (b === 255) out[op++] = 0;
+      bitCnt -= 8; bitBuf &= (1 << bitCnt) - 1;
+    }
+  };
+
+  // ---- 檔頭 ----
+  word(0xffd8);
+  word(0xffe0); word(16); [0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 1].forEach(byte); word(Math.round(dpi[0])); word(Math.round(dpi[1])); byte(0); byte(0);
+  word(0xffdb); word(gray ? 67 : 132);
+  byte(0); for (let i = 0; i < 64; i++) byte(qtL[ZIGZAG[i]]);
+  if (!gray) { byte(1); for (let i = 0; i < 64; i++) byte(qtC[ZIGZAG[i]]); }
+  word(0xffc0); word(8 + 3 * ncomp); byte(8); word(height); word(width); byte(ncomp);
+  byte(1); byte(0x11); byte(0);
+  if (!gray) { byte(2); byte(0x11); byte(1); byte(3); byte(0x11); byte(1); }
+  const dht = (cls, id, bits, vals) => { word(0xffc4); word(3 + 16 + vals.length); byte((cls << 4) | id); bits.forEach(byte); vals.forEach(byte); };
+  dht(0, 0, DC_LUM_BITS, DC_LUM_VALS); dht(1, 0, AC_LUM_BITS, AC_LUM_VALS);
+  if (!gray) { dht(0, 1, DC_CHR_BITS, DC_CHR_VALS); dht(1, 1, AC_CHR_BITS, AC_CHR_VALS); }
+  word(0xffda); word(6 + 2 * ncomp); byte(ncomp);
+  byte(1); byte(0x00);
+  if (!gray) { byte(2); byte(0x11); byte(3); byte(0x11); }
+  byte(0); byte(63); byte(0);
+
+  // ---- 區塊編碼 ----
+  const blk = new Float64Array(64), qz = new Int32Array(64);
+  const Y = new Float64Array(64), U = new Float64Array(64), V = new Float64Array(64);
+  const fdct = (d, ftab) => {
+    for (let o = 0; o < 64; o += 8) {
+      const t0 = d[o] + d[o + 7], t7 = d[o] - d[o + 7], t1 = d[o + 1] + d[o + 6], t6 = d[o + 1] - d[o + 6];
+      const t2 = d[o + 2] + d[o + 5], t5 = d[o + 2] - d[o + 5], t3 = d[o + 3] + d[o + 4], t4 = d[o + 3] - d[o + 4];
+      let a10 = t0 + t3, a13 = t0 - t3, a11 = t1 + t2, a12 = t1 - t2;
+      d[o] = a10 + a11; d[o + 4] = a10 - a11;
+      const z1 = (a12 + a13) * 0.707106781; d[o + 2] = a13 + z1; d[o + 6] = a13 - z1;
+      a10 = t4 + t5; a11 = t5 + t6; a12 = t6 + t7;
+      const z5 = (a10 - a12) * 0.382683433, z2 = 0.5411961 * a10 + z5, z4 = 1.306562965 * a12 + z5, z3 = a11 * 0.707106781;
+      const z11 = t7 + z3, z13 = t7 - z3;
+      d[o + 5] = z13 + z2; d[o + 3] = z13 - z2; d[o + 1] = z11 + z4; d[o + 7] = z11 - z4;
+    }
+    for (let o = 0; o < 8; o++) {
+      const t0 = d[o] + d[o + 56], t7 = d[o] - d[o + 56], t1 = d[o + 8] + d[o + 48], t6 = d[o + 8] - d[o + 48];
+      const t2 = d[o + 16] + d[o + 40], t5 = d[o + 16] - d[o + 40], t3 = d[o + 24] + d[o + 32], t4 = d[o + 24] - d[o + 32];
+      let a10 = t0 + t3, a13 = t0 - t3, a11 = t1 + t2, a12 = t1 - t2;
+      d[o] = a10 + a11; d[o + 32] = a10 - a11;
+      const z1 = (a12 + a13) * 0.707106781; d[o + 16] = a13 + z1; d[o + 48] = a13 - z1;
+      a10 = t4 + t5; a11 = t5 + t6; a12 = t6 + t7;
+      const z5 = (a10 - a12) * 0.382683433, z2 = 0.5411961 * a10 + z5, z4 = 1.306562965 * a12 + z5, z3 = a11 * 0.707106781;
+      const z11 = t7 + z3, z13 = t7 - z3;
+      d[o + 40] = z13 + z2; d[o + 24] = z13 - z2; d[o + 8] = z11 + z4; d[o + 56] = z11 - z4;
+    }
+    for (let i = 0; i < 64; i++) { const v = d[ZIGZAG[i]] * ftab[ZIGZAG[i]]; qz[i] = v < 0 ? -Math.round(-v) : Math.round(v); }
+  };
+  const nbits = (v) => { v = v < 0 ? -v : v; let n = 0; while (v) { n++; v >>= 1; } return n; };
+  const encBlock = (src, ftab, prevDC, hdc, hac) => {
+    for (let i = 0; i < 64; i++) blk[i] = src[i];
+    fdct(blk, ftab);
+    const diff = qz[0] - prevDC, nd = nbits(diff);
+    writeBits(hdc.code[nd], hdc.len[nd]);
+    if (nd) writeBits(diff < 0 ? diff - 1 : diff, nd);
+    let last = 63; while (last > 0 && qz[last] === 0) last--;
+    let run = 0;
+    for (let i = 1; i <= last; i++) {
+      const v = qz[i];
+      if (v === 0) { run++; continue; }
+      while (run > 15) { writeBits(hac.code[0xf0], hac.len[0xf0]); run -= 16; }
+      const n = nbits(v), sym = (run << 4) | n;
+      writeBits(hac.code[sym], hac.len[sym]); writeBits(v < 0 ? v - 1 : v, n);
+      run = 0;
+    }
+    if (last < 63) writeBits(hac.code[0], hac.len[0]);
+    return qz[0];
+  };
+
+  let dcY = 0, dcU = 0, dcV = 0;
+  for (let by = 0; by < height; by += 8) {
+    for (let bx = 0; bx < width; bx += 8) {
+      for (let r = 0; r < 8; r++) {
+        const yy = Math.min(by + r, height - 1);
+        for (let c = 0; c < 8; c++) {
+          const xx = Math.min(bx + c, width - 1), p = (yy * width + xx) * stride, k = r * 8 + c;
+          if (gray) { Y[k] = px[p] - 128; continue; }
+          const R = px[p], G = px[p + 1], B = px[p + 2];
+          Y[k] = 0.299 * R + 0.587 * G + 0.114 * B - 128;
+          U[k] = -0.168736 * R - 0.331264 * G + 0.5 * B;
+          V[k] = 0.5 * R - 0.418688 * G - 0.081312 * B;
+        }
+      }
+      dcY = encBlock(Y, fL, dcY, hDCL, hACL);
+      if (!gray) { dcU = encBlock(U, fC, dcU, hDCC, hACC); dcV = encBlock(V, fC, dcV, hDCC, hACC); }
+    }
+  }
+  if (bitCnt > 0) writeBits(0x7f, 8 - bitCnt); // 用 1 補齊
+  word(0xffd9);
+  return out.slice(0, op);
+}
+
+
+// ===== tiff_read.js =====
+// 取自 TIFF轉PDFA 核心（parseTiff 與解壓縮），另外回傳 spp / photometric / ICC
+// ---------- TIFF ----------
+class TiffError extends Error {}
+
+function parseTiff(buf) {
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const bo = String.fromCharCode(u8[0], u8[1]);
+  if (bo !== "II" && bo !== "MM") throw new TiffError("不是 TIFF 檔");
+  const le = bo === "II";
+  const magic = dv.getUint16(2, le);
+  if (magic === 43) throw new TiffError("不支援 BigTIFF（超過 4GB 的 TIFF）");
+  if (magic !== 42) throw new TiffError("TIFF 檔頭錯誤");
+  const ifd = dv.getUint32(4, le);
+  const n = dv.getUint16(ifd, le);
+  const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+  const tags = {};
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + i * 12;
+    const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), count = dv.getUint32(e + 4, le);
+    const sz = sizes[type]; if (!sz) continue;
+    const off = sz * count <= 4 ? e + 8 : dv.getUint32(e + 8, le);
+    const vals = [];
+    if (type === 7 || type === 1 || type === 2) { tags[tag] = u8.subarray(off, off + count); continue; }
+    for (let k = 0; k < count; k++) {
+      const p = off + k * sz;
+      if (type === 3) vals.push(dv.getUint16(p, le));
+      else if (type === 4) vals.push(dv.getUint32(p, le));
+      else if (type === 5) vals.push(dv.getUint32(p, le) / (dv.getUint32(p + 4, le) || 1));
+      else if (type === 8) vals.push(dv.getInt16(p, le));
+      else if (type === 9) vals.push(dv.getInt32(p, le));
+      else vals.push(0);
+    }
+    tags[tag] = vals;
+  }
+  const g = (t, d) => (tags[t] !== undefined ? tags[t][0] : d);
+  const width = g(256), height = g(257);
+  const comp = g(259, 1), photo = g(262, 2), spp = g(277, 1), planar = g(284, 1), pred = g(317, 1);
+  const bpsArr = tags[258] ? Array.from(tags[258]) : [1];
+  const bps = bpsArr[0];
+  const warnings = [];
+
+  // 解析度
+  let dx = g(282), dy = g(283); const unit = g(296, 2);
+  if (!dx || !dy || unit === 1) { dx = dy = 300; warnings.push("TIFF 沒有解析度資訊，以 300 dpi 計算頁面尺寸"); }
+  else if (unit === 3) { dx *= 2.54; dy *= 2.54; }
+
+  if (tags[322]) throw new TiffError("不支援分塊（tiled）TIFF");
+  if (planar !== 1 && spp > 1) throw new TiffError("不支援 planar 排列的 TIFF");
+  if (tags[338] || spp === 2 || spp === 4 && photo !== 5) throw new TiffError("影像含透明（alpha）通道，請先在 Photoshop 拼合");
+  if (photo === 5) throw new TiffError("不支援 CMYK TIFF");
+  if (bpsArr.some(b => b !== bps)) throw new TiffError("各色版位元深度不一致");
+  if (!(bps === 8 || bps === 16 || (bps === 1 && spp === 1))) throw new TiffError(`不支援每色 ${bps}-bit 的影像`);
+  let cs;
+  if (spp === 3 && (photo === 2 || photo === 6)) cs = "/DeviceRGB";
+  else if (spp === 1 && (photo === 0 || photo === 1)) cs = "/DeviceGray";
+  else throw new TiffError(`不支援的色彩模式（photometric=${photo}, samples=${spp}）`);
+
+  const offs = tags[273], cnts = tags[279];
+  if (!offs || !cnts) throw new TiffError("找不到影像資料（strip）");
+  const strips = Array.from(offs, (o, i) => u8.subarray(o, o + cnts[i]));
+  const rps = Math.min(g(278, height), height);
+  const base = { width, height, dpiX: dx, dpiY: dy, colorSpace: cs, bpc: bps, decode: photo === 0 ? "[1 0]" : null, warnings, compression: comp, spp, photo, icc: tags[34675] || null, rawDpi: [g(282), g(283), unit] };
+
+  if (comp === 7) {
+    if (bps !== 8) throw new TiffError("JPEG TIFF 位元深度異常");
+    const tables = tags[347];
+    const bands = strips.map((s, i) => {
+      let jpg = s;
+      if (tables && tables.length > 4) {
+        const t = tables.subarray(0, tables.length - 2); // 去掉 EOI
+        jpg = new Uint8Array(t.length + s.length - 2); jpg.set(t, 0); jpg.set(s.subarray(2), t.length);
+      }
+      if (jpg[0] !== 0xff || jpg[1] !== 0xd8) throw new TiffError("JPEG 資料格式錯誤");
+      const sof = jpegSize(jpg);
+      return { data: jpg, y: i * rps, h: sof ? sof.h : Math.min(rps, height - i * rps), w: sof ? sof.w : width };
+    });
+    // TIFF photometric=RGB 而 JPEG 沒有做 YCbCr 轉換時，要告訴 PDF 不要做色彩轉換
+    const colorTransform = spp === 3 && photo === 2 && !hasJfifOrAdobeYcc(bands[0].data) ? 0 : null;
+    return { ...base, kind: "jpeg", bands, colorTransform };
+  }
+  if (comp === 6) throw new TiffError("不支援舊式 JPEG（compression=6）TIFF");
+  if (comp === 3 || comp === 4 || comp === 2) throw new TiffError("不支援 CCITT 傳真壓縮 TIFF");
+
+  return { ...base, kind: "raw", strips, comp, pred, rps, spp, le };
+}
+
+function jpegSize(j) {
+  let i = 2;
+  while (i + 9 < j.length) {
+    if (j[i] !== 0xff) { i++; continue; }
+    const m = j[i + 1];
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+    const L = (j[i + 2] << 8) | j[i + 3];
+    if ((m >= 0xc0 && m <= 0xcf) && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+      return { h: (j[i + 5] << 8) | j[i + 6], w: (j[i + 7] << 8) | j[i + 8], nc: j[i + 9] };
+    if (m === 0xda) return null;
+    i += 2 + L;
+  }
+  return null;
+}
+function hasJfifOrAdobeYcc(j) {
+  let i = 2;
+  while (i + 4 < j.length && j[i] === 0xff) {
+    const m = j[i + 1], L = (j[i + 2] << 8) | j[i + 3];
+    if (m === 0xe0 && j[i + 4] === 0x4a) return true; // JFIF
+    if (m === 0xee && j[i + 4] === 0x41) return j[i + 15] === 1; // Adobe transform
+    if (m === 0xda) break;
+    i += 2 + L;
+  }
+  return false;
+}
+
+// 解壓縮
+function lzwDecode(src, expected) {
+  const out = new Uint8Array(expected); let op = 0;
+  const dictPre = new Int32Array(4096), dictCh = new Uint8Array(4096), dictLen = new Uint16Array(4096), dictFirst = new Uint8Array(4096);
+  for (let i = 0; i < 256; i++) { dictPre[i] = -1; dictCh[i] = i; dictLen[i] = 1; dictFirst[i] = i; }
+  let next = 258, width = 9, prev = -1, bitPos = 0;
+  const total = src.length * 8;
+  const readCode = () => {
+    if (bitPos + width > total) return 257;
+    let c = 0;
+    for (let k = 0; k < width; k++) { const b = bitPos + k; c = (c << 1) | ((src[b >> 3] >> (7 - (b & 7))) & 1); }
+    bitPos += width; return c;
+  };
+  const emit = (code) => {
+    const len = dictLen[code]; let p = op + len - 1, c = code;
+    if (op + len > out.length) { op = out.length; return; }
+    while (c >= 0) { out[p--] = dictCh[c]; c = dictPre[c]; }
+    op += len;
+  };
+  const add = (pre, ch) => {
+    if (next >= 4096) return;
+    dictPre[next] = pre; dictCh[next] = ch; dictLen[next] = dictLen[pre] + 1; dictFirst[next] = dictFirst[pre]; next++;
+    if (next >= (1 << width) - 1 && width < 12) width++;
+  };
+  for (;;) {
+    let code = readCode();
+    if (code === 257) break;
+    if (code === 256) {
+      next = 258; width = 9;
+      code = readCode();
+      if (code === 257) break;
+      emit(code); prev = code; continue;
+    }
+    if (prev === -1) { emit(code); prev = code; continue; }
+    if (code < next) { emit(code); add(prev, dictFirst[code]); }
+    else { add(prev, dictFirst[prev]); emit(code); }
+    prev = code;
+    if (op >= out.length) break;
+  }
+  return out.subarray(0, op);
+}
+function packbitsDecode(src, expected) {
+  const out = new Uint8Array(expected); let i = 0, o = 0;
+  while (i < src.length && o < expected) {
+    const n = (src[i++] << 24) >> 24;
+    if (n >= 0) { for (let k = 0; k <= n && o < expected; k++) out[o++] = src[i++]; }
+    else if (n !== -128) { const v = src[i++]; for (let k = 0; k < 1 - n && o < expected; k++) out[o++] = v; }
+  }
+  return out;
+}
+async function streamTransform(data, kind, decompress) {
+  const S = decompress ? DecompressionStream : CompressionStream;
+  const stream = new Blob([data]).stream().pipeThrough(new S(kind));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function rawPixels(t) {
+  const rowBytes = t.bpc === 1 ? Math.ceil(t.width / 8) : t.width * t.spp * (t.bpc / 8);
+  const total = rowBytes * t.height;
+  const out = new Uint8Array(total); let o = 0;
+  for (let i = 0; i < t.strips.length && o < total; i++) {
+    const rows = Math.min(t.rps, t.height - i * t.rps);
+    const exp = rows * rowBytes; let d;
+    const s = t.strips[i];
+    if (t.comp === 1) d = s;
+    else if (t.comp === 5) d = lzwDecode(s, exp);
+    else if (t.comp === 8 || t.comp === 32946) d = await streamTransform(s, "deflate", true);
+    else if (t.comp === 32773) d = packbitsDecode(s, exp);
+    else throw new TiffError(`不支援的壓縮方式（compression=${t.comp}）`);
+    d = d.subarray(0, Math.min(exp, d.length));
+    if (t.bpc === 16) {
+      d = d.slice();
+      if (t.le) for (let k = 0; k + 1 < d.length; k += 2) { const a = d[k]; d[k] = d[k + 1]; d[k + 1] = a; } // PDF 要 big-endian
+      if (t.pred === 2) {
+        for (let r = 0; r < rows; r++) {
+          const b = r * rowBytes;
+          for (let x = t.spp * 2; x < rowBytes; x += 2) {
+            const v = (((d[b + x] << 8) | d[b + x + 1]) + ((d[b + x - t.spp * 2] << 8) | d[b + x - t.spp * 2 + 1])) & 0xffff;
+            d[b + x] = v >> 8; d[b + x + 1] = v & 255;
+          }
+        }
+      }
+    } else if (t.pred === 2 && t.bpc === 8) {
+      for (let r = 0; r < rows; r++) {
+        const b = r * rowBytes;
+        for (let x = t.spp; x < rowBytes; x++) d[b + x] = (d[b + x] + d[b + x - t.spp]) & 255;
+      }
+    }
+    out.set(d, o); o += d.length;
+  }
+  if (o < total) throw new TiffError("影像資料不完整（檔案可能損毀）");
+  return out;
+}
+
+
+
+// ---------- 輸出 TIFF（單一 strip，little-endian） ----------
+const TOOL_NAME = "YJC black-border & rotate tool v1.0";
+function writeTiff({ width, height, spp, photometric, compression, data, dpi, icc, predictor, ycbcrSub }) {
+  const entries = [];
+  const extra = []; // {bytes, ref}
+  const add = (tag, type, count, value) => entries.push({ tag, type, count, value });
+  add(254, 4, 1, [0]);
+  add(256, 4, 1, [width]);
+  add(257, 4, 1, [height]);
+  add(258, 3, spp, Array(spp).fill(8));
+  add(259, 3, 1, [compression]);
+  add(262, 3, 1, [photometric]);
+  add(273, 4, 1, [8]);
+  add(277, 3, 1, [spp]);
+  add(278, 4, 1, [height]);
+  add(279, 4, 1, [data.length]);
+  add(282, 5, 1, [dpi[0]]);
+  add(283, 5, 1, [dpi[1]]);
+  add(284, 3, 1, [1]);
+  add(296, 3, 1, [2]);
+  add(305, 2, TOOL_NAME.length + 1, TOOL_NAME);
+  if (predictor) add(317, 3, 1, [predictor]);
+  if (ycbcrSub) add(530, 3, 2, ycbcrSub);
+  if (icc) add(34675, 7, icc.length, icc);
+  entries.sort((a, b) => a.tag - b.tag);
+  const tsz = { 2: 1, 3: 2, 4: 4, 5: 8, 7: 1 };
+  let pos = 8 + data.length; if (pos & 1) pos++;
+  // 外部資料區
+  for (const e of entries) {
+    const n = tsz[e.type] * e.count;
+    if (n > 4) { e.offset = pos; pos += n; if (pos & 1) pos++; }
+  }
+  const ifd = pos, total = ifd + 2 + entries.length * 12 + 4;
+  const out = new Uint8Array(total), dv = new DataView(out.buffer);
+  out[0] = 0x49; out[1] = 0x49; dv.setUint16(2, 42, true); dv.setUint32(4, ifd, true);
+  out.set(data, 8);
+  const putVals = (e, at) => {
+    if (e.type === 2) { for (let i = 0; i < e.value.length; i++) out[at + i] = e.value.charCodeAt(i) & 127; out[at + e.value.length] = 0; return; }
+    if (e.type === 7) { out.set(e.value, at); return; }
+    e.value.forEach((v, i) => {
+      if (e.type === 3) dv.setUint16(at + i * 2, v, true);
+      else if (e.type === 4) dv.setUint32(at + i * 4, v, true);
+      else if (e.type === 5) { const den = 10000; dv.setUint32(at + i * 8, Math.round(v * den), true); dv.setUint32(at + i * 8 + 4, den, true); }
+    });
+  };
+  dv.setUint16(ifd, entries.length, true);
+  entries.forEach((e, i) => {
+    const p = ifd + 2 + i * 12;
+    dv.setUint16(p, e.tag, true); dv.setUint16(p + 2, e.type, true); dv.setUint32(p + 4, e.count, true);
+    if (e.offset !== undefined) { dv.setUint32(p + 8, e.offset, true); putVals(e, e.offset); }
+    else putVals(e, p + 8);
+  });
+  dv.setUint32(ifd + 2 + entries.length * 12, 0, true);
+  return out;
+}
+
+// RGBA 像素 → TIFF；jpeg=true 用 4:4:4 JPEG（品質 q），否則 Deflate 無損（水平預測）
+async function encodeTiff(rgba, width, height, { jpeg, quality = 90, gray = false, dpi = [300, 300], icc = null }) {
+  const spp = gray ? 1 : 3;
+  if (jpeg) {
+    let px = rgba;
+    if (gray) { px = new Uint8Array(width * height); for (let i = 0, p = 0; i < px.length; i++, p += 4) px[i] = rgba[p]; }
+    const j = encodeJpeg(px, width, height, { quality, gray, dpi });
+    return writeTiff({ width, height, spp, photometric: gray ? 1 : 6, compression: 7, data: j, dpi, icc, ycbcrSub: gray ? null : [1, 1] });
+  }
+  const row = width * spp, buf = new Uint8Array(row * height);
+  for (let y = 0; y < height; y++) {
+    let prev0 = 0, prev1 = 0, prev2 = 0;
+    for (let x = 0; x < width; x++) {
+      const p = (y * width + x) * 4, o = y * row + x * spp;
+      if (gray) { const v = rgba[p]; buf[o] = (v - prev0) & 255; prev0 = v; }
+      else {
+        const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+        buf[o] = (r - prev0) & 255; buf[o + 1] = (g - prev1) & 255; buf[o + 2] = (b - prev2) & 255;
+        prev0 = r; prev1 = g; prev2 = b;
+      }
+    }
+  }
+  const z = await streamTransform(buf, "deflate", false);
+  return writeTiff({ width, height, spp, photometric: gray ? 1 : 2, compression: 8, data: z, dpi, icc, predictor: 2 });
+}
+
+
+// ===== detect.js =====
+// ===== 掃描黑邊偵測（瀏覽器與 Node 共用） =====
+// 輸入：偵測用縮圖（RGBA），長邊約 2000px；輸出：原圖座標的裁切框與傾斜角。
+// 規則：
+//  - 掃描黑底 = 低亮度、低彩度，且與影像外框相連。
+//  - 逐邊判斷：最外圈大部分是黑底的那一邊才裁；最外圈已經是紙就不動。
+//  - 傾斜角：各邊紙緣直線擬合取中位數（5° 以內才拉正）。
+//  - 紙緣位置：由外往內第一個「足夠多點聚集、外側幾乎沒有點」的位置；邊緣不平直時裁到 98% 都是紙。
+//  - 黑色印刷貼著黑底：改找紙緣亮線；仍找不到就只裁整條純黑的部分，標記需檢查。
+//  - 孤立的一邊黑區（相鄰兩邊都沒黑邊）視為設計，不裁。
+//  - 裁完四角還有黑底（圓角、破損）：改裁到紙張最外緣，保留角落黑邊。
+//  - 某一邊裁得特別多：可能吃到貼邊的黑色設計，標記需檢查。
+
+const DET_LONG = 2000;
+const SIDES = ["top", "bottom", "left", "right"];
+const SIDE_ZH = { top: "上", bottom: "下", left: "左", right: "右" };
+
+function median(a) {
+  if (!a.length) return 0;
+  const s = Float64Array.from(a).sort();
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+function percentile(a, p) { // numpy linear
+  const s = Float64Array.from(a).sort();
+  if (!s.length) return 0;
+  const r = (p / 100) * (s.length - 1), lo = Math.floor(r), hi = Math.ceil(r);
+  return s[lo] + (s[hi] - s[lo]) * (r - lo);
+}
+
+// 黑底遮罩（與外框相連的低亮度低彩度區）
+function bgMask(rgba, w, h) {
+  const N = w * h, v = new Uint8Array(N), m = new Uint8Array(N);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+    const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    v[i] = mx; m[i] = mx - mn;
+  }
+  const k = Math.max(6, Math.floor(Math.min(h, w) / 80));
+  const cornerMed = (x0, y0) => { const a = []; for (let y = y0; y < y0 + k; y++) for (let x = x0; x < x0 + k; x++) a.push(v[y * w + x]); return Math.floor(median(a)); };
+  const cm = [cornerMed(0, 0), cornerMed(w - k, 0), cornerMed(0, h - k), cornerMed(w - k, h - k)];
+  const dark = cm.filter((x) => x < 60);
+  const bg = dark.length ? Math.floor(median(dark)) : 20; // 四角都是紙：用掃描黑底的典型值
+  const T = Math.min(Math.max(bg + 18, 30), 60);
+  for (let i = 0; i < N; i++) m[i] = v[i] < T && m[i] < 18 ? 1 : 0;
+  // 3x3 open
+  const er = new Uint8Array(N), op = new Uint8Array(N);
+  // 侵蝕：影像外視為 1（與 OpenCV 預設一致，才不會吃掉貼著外框的細黑線）
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let ok = 1;
+    for (let dy = -1; dy <= 1 && ok; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && !m[yy * w + xx]) { ok = 0; break; } } }
+    er[y * w + x] = ok;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let on = 0;
+    for (let dy = -1; dy <= 1 && !on; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && er[yy * w + xx]) { on = 1; break; } } }
+    op[y * w + x] = on;
+  }
+  // 與外框相連（4-連通）
+  const conn = new Uint8Array(N), stack = new Int32Array(N); let sp = 0;
+  const push = (i) => { if (op[i] && !conn[i]) { conn[i] = 1; stack[sp++] = i; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (sp) {
+    const i = stack[--sp], x = i % w;
+    if (x > 0) push(i - 1); if (x < w - 1) push(i + 1);
+    if (i >= w) push(i - w); if (i < N - w) push(i + w);
+  }
+  return { conn, bg, T, cm };
+}
+
+// 各邊轉成「從外往內掃」：get(d, l) d=深度, l=沿邊位置
+function sideView(arr, w, h, side) {
+  if (side === "top") return { D: h, L: w, get: (d, l) => arr[d * w + l] };
+  if (side === "bottom") return { D: h, L: w, get: (d, l) => arr[(h - 1 - d) * w + l] };
+  if (side === "left") return { D: w, L: h, get: (d, l) => arr[l * w + d] };
+  return { D: w, L: h, get: (d, l) => arr[l * w + (w - 1 - d)] };
+}
+function boundary(sv) {
+  const pos = new Int32Array(sv.L);
+  for (let l = 0; l < sv.L; l++) { let d = 0; while (d < sv.D && sv.get(d, l)) d++; pos[l] = d; }
+  return pos;
+}
+function modeOf(pos, bin = 2) {
+  if (!pos.length) return 0;
+  let mx = 0; for (const p of pos) if (p > mx) mx = p;
+  const b = new Int32Array(Math.floor(mx / bin) + 1);
+  for (const p of pos) b[Math.floor(p / bin)]++;
+  let best = 0; for (let i = 1; i < b.length; i++) if (b[i] > b[best]) best = i;
+  return best * bin + (bin >> 1);
+}
+// 沿一邊找紙緣直線：±5° 內每 0.05° 試一次，取最多邊界點落在同一直線上的角度
+function sideLine(conn, w, h, side) {
+  const sv = sideView(conn, w, h, side);
+  const all = boundary(sv), D = sv.D, L = sv.L;
+  const li = [], pi = [];
+  for (let l = Math.floor(L * 0.02); l < Math.floor(L * 0.98); l++) { const p = all[l]; if (p > 0 && p < 0.35 * D) { li.push(l); pi.push(p); } }
+  const need = Math.max(30, Math.floor(0.12 * L));
+  if (li.length < need) return null;
+  let best = -1, bestDeg = 0;
+  for (let k = 0; k <= 200; k++) {
+    const deg = -5 + k * 0.05, sl = Math.tan((deg * Math.PI) / 180);
+    const m = new Map(); let top = 0;
+    for (let i = 0; i < li.length; i++) {
+      const b = Math.floor((pi[i] - sl * li[i]) / 1.5);
+      const c = (m.get(b) || 0) + 1; m.set(b, c);
+      const c2 = c + (m.get(b - 1) || 0), c3 = c + (m.get(b + 1) || 0);
+      if (c2 > top) top = c2; if (c3 > top) top = c3;
+    }
+    if (top > best) { best = top; bestDeg = deg; }
+  }
+  if (best < need) return null;
+  const sl = Math.tan((bestDeg * Math.PI) / 180);
+  const d = li.map((l, i) => pi[i] - sl * l);
+  const cnt = new Map(); let c0 = 0, cmax = -1;
+  for (const x of d) { const r = Math.round(x / 1.5); const c = (cnt.get(r) || 0) + 1; cnt.set(r, c); if (c > cmax || (c === cmax && r < c0)) { cmax = c; c0 = r; } }
+  c0 *= 1.5;
+  let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, lmin = Infinity, lmax = -Infinity, pmax = 0;
+  for (let i = 0; i < d.length; i++) {
+    if (Math.abs(d[i] - c0) > 3) continue;
+    const x = li[i], y = pi[i]; n++; sx += x; sy += y; sxx += x * x; sxy += x * y;
+    if (x < lmin) lmin = x; if (x > lmax) lmax = x; if (y > pmax) pmax = y;
+  }
+  if (n < need || lmax - lmin < 0.25 * L) return null;
+  const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+  const sign = { top: 1, bottom: -1, left: -1, right: 1 }[side];
+  return { angle: (sign * Math.atan(slope) * 180) / Math.PI, n, pmax };
+}
+
+// 繞中心旋轉（與 cv2.getRotationMatrix2D 同義：正值逆時針）
+function rotateArr(src, w, h, angle, nearest, border) {
+  const a = Math.cos((angle * Math.PI) / 180), b = Math.sin((angle * Math.PI) / 180);
+  const cx = w / 2, cy = h / 2, out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // 反向映射：dst -> src
+    const dx = x - cx, dy = y - cy;
+    const sx = a * dx - b * dy + cx, sy = b * dx + a * dy + cy;
+    if (nearest) {
+      const ix = Math.round(sx), iy = Math.round(sy);
+      out[y * w + x] = ix >= 0 && iy >= 0 && ix < w && iy < h ? src[iy * w + ix] : border;
+    } else {
+      const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+      const g = (xx, yy) => (xx >= 0 && yy >= 0 && xx < w && yy < h ? src[yy * w + xx] : border);
+      out[y * w + x] = Math.round(g(x0, y0) * (1 - fx) * (1 - fy) + g(x0 + 1, y0) * fx * (1 - fy) + g(x0, y0 + 1) * (1 - fx) * fy + g(x0 + 1, y0 + 1) * fx * fy);
+    }
+  }
+  return out;
+}
+
+function blur3(a) {
+  const o = new Float64Array(a.length);
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i > 0 ? i - 1 : 1 < a.length ? 1 : 0], n = a[i < a.length - 1 ? i + 1 : Math.max(0, a.length - 2)];
+    o[i] = 0.25 * p + 0.5 * a[i] + 0.25 * n;
+  }
+  return o;
+}
+function firstStep(prof, floor = 0.6) {
+  const g = new Float64Array(prof.length - 1);
+  for (let i = 0; i < g.length; i++) g[i] = prof[i + 1] - prof[i];
+  const n = Math.max(4, Math.floor(prof.length / 6));
+  const gs = g.subarray(0, n); const mu = gs.reduce((s, x) => s + x, 0) / gs.length;
+  const noise = Math.max(Math.sqrt(gs.reduce((s, x) => s + (x - mu) ** 2, 0) / gs.length), 0.05);
+  const base = (prof[0] + prof[1] + prof[2] + prof[3]) / 4;
+  const th = Math.max(6 * noise, floor);
+  for (let i = 0; i < g.length; i++) {
+    if (g[i] <= th) continue;
+    let s = 0, c = 0; for (let k = i + 1; k < Math.min(i + 4, prof.length); k++) { s += prof[k]; c++; }
+    if (c && s / c - base >= 1.0) return i + 1;
+  }
+  return null;
+}
+function rimSearch(gv, limit, segs = 6) {
+  if (limit < 8) return null;
+  const l0 = Math.floor(gv.L * 0.05), l1 = Math.floor(gv.L * 0.95);
+  const profOf = (a, b) => { const p = new Float64Array(limit); for (let d = 0; d < limit; d++) { let s = 0; for (let l = a; l < b; l++) s += gv.get(d, l); p[d] = s / (b - a); } return blur3(p); };
+  const whole = firstStep(profOf(l0, l1));
+  if (whole === null) return null;
+  const tol = Math.max(4, Math.floor(limit / 25)); let ok = 0;
+  const span = l1 - l0;
+  for (let s = 0; s < segs; s++) {
+    const a = l0 + Math.floor((span * s) / segs), b = l0 + Math.floor((span * (s + 1)) / segs);
+    const hit = firstStep(profOf(a, b), 0.4);
+    if (hit !== null && Math.abs(hit - whole) <= tol) ok++;
+  }
+  return ok >= segs - 2 ? whole : null;
+}
+
+// rgba：縮圖像素；scale：縮圖 / 原圖 比例；W0,H0：原圖尺寸
+function detectBorders(rgba, w, h, scale, W0, H0, deskewMax = 5, opts = {}) {
+  // opts（合成長條用）：minAngle 最小拉正角度、weakMin 只有細黑邊時的最小拉正角度；單張不傳，維持 0.15° / 0.3°
+  const minAngle = opts.minAngle ?? 0.15, weakMin = opts.weakMin ?? 0.3;
+  const { conn, bg, T } = bgMask(rgba, w, h);
+  const present = {}, hasBorder = {}, lines = {};
+  for (const sd of SIDES) {
+    const sv = sideView(conn, w, h, sd); let s = 0;
+    for (let l = 0; l < sv.L; l++) s += sv.get(0, l);
+    present[sd] = s / sv.L;
+    lines[sd] = sideLine(conn, w, h, sd);
+    // 整條邊大多是黑底，或露出楔形黑邊（紙張歪斜時只有一端看得到黑底）
+    hasBorder[sd] = present[sd] > 0.6 || (lines[sd] !== null && present[sd] > 0.02);
+  }
+  if (!SIDES.some((sd) => hasBorder[sd]))
+    return { status: "no_border", conf: "high", angle: 0, bg, box: [0, 0, W0, H0], notes: [], removed: { top: 0, bottom: 0, left: 0, right: 0 } };
+
+  // 傾斜角：依內點數加權取中位數，剔除跟多數差 0.5° 以上的邊
+  const wmed = (c) => { c = c.slice().sort((x, y) => x[0] - y[0]); const tot = c.reduce((s, x) => s + x[1], 0); let acc = 0; for (const [a, wt] of c) { acc += wt; if (acc >= tot / 2) return a; } return c[c.length - 1][0]; };
+  const cand = SIDES.filter((sd) => hasBorder[sd] && lines[sd]).map((sd) => [lines[sd].angle, lines[sd].n]);
+  let angle = 0;
+  if (cand.length) { const m = wmed(cand); const c2 = cand.filter((x) => Math.abs(x[0] - m) <= 0.5); angle = c2.length ? wmed(c2) : m; }
+  if (Math.abs(angle) < minAngle || Math.abs(angle) > deskewMax) angle = 0;
+  // 只有細黑邊（沒有兩邊以上大多是黑底）時，小角度估計不可靠：0.3° 以下不拉正（Emily 11/30 同意）
+  const strong = SIDES.filter((sd) => present[sd] > 0.6).length;
+  if (angle && strong < 2 && Math.abs(angle) < weakMin) angle = 0;
+
+  const gray = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) gray[i] = Math.round(0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]);
+  const connR = angle ? rotateArr(conn, w, h, angle, true, 1) : conn;
+  const grayR = angle ? rotateArr(gray, w, h, angle, false, bg) : gray;
+
+  if (angle) {
+    // 拉正後，轉出來的空角也算黑底：四邊都要重新判斷
+    for (const sd of SIDES) {
+      if (hasBorder[sd]) continue;
+      const sv = sideView(connR, w, h, sd); let s = 0;
+      for (let l = 0; l < sv.L; l++) s += sv.get(0, l);
+      if (s / sv.L > 0.02) hasBorder[sd] = true;
+    }
+  }
+  const cut = {}, outer = {}, sideNote = {}; let conf = "high"; const notes = [];
+  for (const sd of SIDES) {
+    if (!hasBorder[sd]) { cut[sd] = 0; continue; }
+    const vb = sideView(connR, w, h, sd), vg = sideView(grayR, w, h, sd);
+    const D = vb.D, L = vb.L;
+    const pos = boundary(vb).subarray(Math.floor(L * 0.05), Math.floor(L * 0.95));
+    const tol = Math.max(3, Math.floor(0.004 * D));
+    let sure = 0;
+    for (let d = 0; d < D; d++) { let s = 0; for (let l = 0; l < L; l++) s += vb.get(d, l); if (s / L < 0.98) { sure = d; break; } }
+    const hist = new Int32Array(D); for (const p of pos) hist[Math.min(p, D - 1)]++;
+    const csum = new Int32Array(D + 1); for (let i = 0; i < D; i++) csum[i + 1] = csum[i] + hist[i];
+    const n = pos.length; let edge = null;
+    for (let p = sure; p < Math.floor(D * 0.35); p++) {
+      const lo = Math.max(p - tol, 0), hi = Math.min(p + tol + 1, D);
+      if ((csum[hi] - csum[lo]) / n >= 0.2 && csum[lo] / n <= 0.05) { edge = p; break; }
+    }
+    if (edge !== null) {
+      const top = edge + Math.max(tol * 3, Math.floor(0.012 * D));
+      const win = []; for (const p of pos) if (p >= edge - tol && p <= top) win.push(p);
+      cut[sd] = win.length ? Math.floor(percentile(win, 98)) : edge;
+      outer[sd] = edge;
+    } else {
+      let pmin = D; for (const p of pos) if (p < pmin) pmin = p;
+      const rim = rimSearch(vg, Math.min(Math.floor(D * 0.25), Math.max(sure, pmin) + Math.floor(D * 0.08)));
+      if (rim !== null && rim >= sure) { cut[sd] = rim; sideNote[sd] = "用紙緣亮線判斷"; }
+      // 黑紙放在黑底上時，「整列都是黑」不代表是背景：最多只切短邊 3%，寧可留黑邊（Emily 11/30 同意）
+      else { cut[sd] = Math.min(sure, Math.floor(0.03 * D)); sideNote[sd] = "邊界不明，保守裁切"; }
+      conf = "check";
+    }
+  }
+
+  const dims = { top: h, bottom: h, left: w, right: w };
+  const adj = { top: ["left", "right"], bottom: ["left", "right"], left: ["top", "bottom"], right: ["top", "bottom"] };
+  for (let it = 0; it < 2; it++) for (const sd of SIDES) {
+    if (cut[sd] && !adj[sd].some((a) => cut[a]) && cut[sd] > 0.015 * dims[sd]) {
+      cut[sd] = 0; sideNote[sd] = "孤立黑區，視為設計不裁"; conf = "check";
+    }
+  }
+
+  // 圓角/破損：四角仍有黑底 → 改裁到最外緣
+  const k = Math.max(3, Math.floor(Math.min(h, w) * 0.03));
+  const yy0 = cut.top, yy1 = h - cut.bottom, xx0 = cut.left, xx1 = w - cut.right;
+  const patch = (x0, y0) => { let s = 0, c = 0; for (let y = y0; y < y0 + k; y++) for (let x = x0; x < x0 + k; x++) { if (x < 0 || y < 0 || x >= w || y >= h) continue; s += connR[y * w + x]; c++; } return c ? s / c : 0; };
+  const cfrac = [patch(xx0, yy0), patch(xx1 - k, yy0), patch(xx0, yy1 - k), patch(xx1 - k, yy1 - k)];
+  const irregular = Math.max(...cfrac) > 0.08;
+  if (irregular) {
+    for (const sd of SIDES) if (cut[sd] && outer[sd] !== undefined) cut[sd] = outer[sd];
+    notes.push("四角有黑底（圓角/破損/深色角落），裁到紙張最外緣");
+  }
+
+  // 拉正後，裁切框必須完全落在原影像範圍內（轉出來的三角形空角要裁掉）
+  // 有效範圍是凸的，四個角都在範圍內即可；哪個角在外面，就往「最快回到範圍內」的方向縮
+  if (angle) {
+    const ones = new Uint8Array(w * h).fill(1);
+    const valid = rotateArr(ones, w, h, angle, true, 0);
+    const ok = (x, y) => x >= 0 && y >= 0 && x < w && y < h && valid[y * w + x] === 1;
+    for (let it = 0; it < 4000; it++) {
+      const X0 = cut.left, Y0 = cut.top, X1 = w - 1 - cut.right, Y1 = h - 1 - cut.bottom;
+      let moved = false;
+      for (const [x, y, sx, sy, hx, vy] of [[X0, Y0, 1, 1, "left", "top"], [X1, Y0, -1, 1, "right", "top"], [X0, Y1, 1, -1, "left", "bottom"], [X1, Y1, -1, -1, "right", "bottom"]]) {
+        if (ok(x, y)) continue;
+        let kx = w, ky = h;
+        for (let k = 1; k < w; k++) if (ok(x + sx * k, y)) { kx = k; break; }
+        for (let k = 1; k < h; k++) if (ok(x, y + sy * k)) { ky = k; break; }
+        if (kx <= ky) cut[hx]++; else cut[vy]++;
+        moved = true; break;
+      }
+      if (!moved) break;
+    }
+  }
+
+  const widths = SIDES.filter((sd) => cut[sd]);
+  if (widths.length >= 3) for (const sd of widths) {
+    const others = median(widths.filter((x) => x !== sd).map((x) => cut[x]));
+    if (cut[sd] > 1.6 * others && cut[sd] - others > 0.012 * dims[sd]) {
+      sideNote[sd] = (sideNote[sd] ? sideNote[sd] + "；" : "") + "裁得比其他邊多，可能裁到黑色設計"; conf = "check";
+    }
+  }
+  for (const sd of SIDES) if (sideNote[sd]) notes.unshift(`${SIDE_ZH[sd]}邊：${sideNote[sd]}`);
+
+  const inset = irregular ? 0 : Math.max(1, Math.round(3 * scale));
+  const x0 = cut.left + (cut.left ? inset : 0), x1 = w - cut.right - (cut.right ? inset : 0);
+  const y0 = cut.top + (cut.top ? inset : 0), y1 = h - cut.bottom - (cut.bottom ? inset : 0);
+  if ((x1 - x0) * (y1 - y0) < 0.25 * w * h) { conf = "check"; notes.push("裁切後面積過小"); }
+  const inv = 1 / scale;
+  let box = [Math.round(x0 * inv), Math.round(y0 * inv), Math.round(x1 * inv), Math.round(y1 * inv)];
+  box[0] = Math.max(0, box[0]); box[1] = Math.max(0, box[1]); box[2] = Math.min(W0, box[2]); box[3] = Math.min(H0, box[3]);
+  // 最後沒有任何一邊要裁（例如黑區都判定為設計）→ 也不拉正，原樣保留
+  const nothing = !SIDES.some((sd) => cut[sd]);
+  if (nothing) {
+    angle = 0; box[0] = 0; box[1] = 0; box[2] = W0; box[3] = H0;
+    for (let i = notes.length - 1; i >= 0; i--) if (notes[i].startsWith("四角有黑底")) notes.splice(i, 1);
+  }
+  return {
+    status: nothing ? "no_border" : "ok", conf, notes, angle: Math.round(angle * 100) / 100, bg, T, box,
+    removed: Object.fromEntries(SIDES.map((sd) => [sd, Math.round(cut[sd] * inv)])),
+  };
+}
+
+
+// ===== 原尺寸收尾：修細黑邊、往內多切一點（不碰到字） =====
+// rgba：已套用裁切／拉正的原尺寸影像
+function trimSlivers(rgba, w, h, bg) {
+  const N = w * h, dark = new Uint8Array(N);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    dark[i] = mx < bg + 15 && mx - mn < 16 ? 1 : 0;
+  }
+  const lim = Math.max(6, Math.floor(Math.min(h, w) * 0.01));
+  const res = {};
+  for (const sd of SIDES) {
+    const sv = sideView(dark, w, h, sd), L = sv.L;
+    const dd = new Int32Array(L);
+    for (let l = 0; l < L; l++) { let d = 0; while (d <= lim && sv.get(d, l)) d++; dd[l] = d; }
+    let best = 0;
+    for (let i = 0; i < L;) {
+      if (!dd[i]) { i++; continue; }
+      let j = i; while (j < L && dd[j]) j++;
+      const seg = Array.from(dd.subarray(i, j)); const Ds = Math.max(...seg);
+      if (Ds <= lim && j - i >= 6 * Ds && j - i >= 20) best = Math.max(best, Math.floor(percentile(seg, 99)));
+      i = j;
+    }
+    res[sd] = best ? best + 1 : 0;
+  }
+  // 圓角：角落黑色沿兩邊的長度差不多（歪斜造成的楔形角則一邊長、一邊很短）
+  const run = (get, n) => { let k = 0; while (k < n && get(k)) k++; return k; };
+  const cs = [
+    [(k) => dark[k], (k) => dark[k * w]],
+    [(k) => dark[w - 1 - k], (k) => dark[k * w + w - 1]],
+    [(k) => dark[(h - 1) * w + k], (k) => dark[(h - 1 - k) * w]],
+    [(k) => dark[(h - 1) * w + w - 1 - k], (k) => dark[(h - 1 - k) * w + w - 1]],
+  ];
+  let hits = 0;
+  for (const [ga, gb] of cs) { const la = run(ga, w), lb = run(gb, h); if (Math.min(la, lb) >= 8 && Math.max(la, lb) < 3 * Math.min(la, lb)) hits++; }
+  res.rounded = hits >= 2;
+  return res;
+}
+function inkDepth(gray, w, h, side, limit) {
+  // 先 3x3 模糊去掉紙纖維與 JPEG 雜訊，只認明顯筆畫；前 3px 不算
+  const sv0 = sideView(gray, w, h, side), L = sv0.L;
+  const lo = Math.floor(L * 0.01), hi = Math.floor(L * 0.99);
+  const D = Math.min(sv0.D, limit + 2);
+  const raw = new Float64Array((D + 2) * L);
+  for (let d = 0; d < D + 2 && d < sv0.D; d++) for (let l = 0; l < L; l++) raw[d * L + l] = sv0.get(d, l);
+  const bl = (d, l) => {
+    let s = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const dd = Math.min(Math.max(d + dy, 0), Math.min(D + 1, sv0.D - 1)), ll = Math.min(Math.max(l + dx, 0), L - 1);
+      s += raw[dd * L + ll] * (dy ? 1 : 2) * (dx ? 1 : 2);
+    }
+    return Math.round(s / 16);
+  };
+  for (let d = 3; d < limit && d < sv0.D; d++) {
+    let c = 0; const n = hi - lo - 2;
+    const row = new Int16Array(hi - lo); for (let l = lo; l < hi; l++) row[l - lo] = bl(d, l);
+    for (let k = 0; k < n; k++) if (Math.abs(row[k + 2] - row[k]) > 50) c++;
+    if (c / n > 0.004) return d;
+  }
+  return limit;
+}
+function refineBorders(det, rgba, w, h) {
+  // 原尺寸收尾（依 Emily 手修結果歸納，11/30 確認）：
+  // 四邊都往內切：短邊的 1%（8–40px），且蓋過細黑邊 4px 以上；遇到文字就停在離字 3px。
+  // 離字太近切不滿（或細黑邊直接貼著字）→ 標「需檢查」。圓角、缺角的大塊黑色不會因此被切掉。
+  const out = { ...det, notes: det.notes.slice() };
+  if (out.status !== "ok") Object.assign(out, { status: "ok", angle: 0, box: [0, 0, w, h], removed: { top: 0, bottom: 0, left: 0, right: 0 } });
+  const sl = trimSlivers(rgba, w, h, 20); // 掃描黑底固定約 15–22
+  const want = Math.min(40, Math.max(8, Math.round(Math.min(h, w) * 0.01)));
+  const gray = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) gray[i] = Math.round(0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]);
+  const extra = {}, short = [];
+  for (const sd of SIDES) {
+    const target = Math.max(want, sl[sd] + 4);
+    const ink = inkDepth(gray, w, h, sd, target + 6);
+    extra[sd] = Math.max(sl[sd], Math.min(target, ink - 3));
+    if (extra[sd] < target - 2 || sl[sd] > ink - 3) short.push(SIDE_ZH[sd]);
+  }
+  if (short.length) { out.conf = "check"; out.notes.push(`${short.join("、")}邊離文字很近，少切了一些，請確認沒切到字`); }
+  const [x0, y0, x1, y1] = out.box;
+  out.box = [x0 + extra.left, y0 + extra.top, x1 - extra.right, y1 - extra.bottom];
+  out.extra = extra;
+  out.hadBorder = det.status === "ok";                 // 偵測階段就看到黑邊
+  out.hadSliver = SIDES.some((sd) => sl[sd] > 0);       // 邊緣有細黑邊
+  return out;
+}
+
+
+// ===== stitch.js =====
+// ===== 分次掃描合成（瀏覽器與 Node 共用；只用陣列運算，不靠 canvas，兩邊結果相同） =====
+// 片段依「點選順序」由上而下（或由左而右）接合。每條接縫各自判斷：
+//  - 有重疊：在前一片裡找後一片頂端那一段內容（旋轉 ±5°、位移，比例固定 1），接縫選在重疊區最空白的一列，兩側各 10px 漸層混合。
+//  - 沒重疊：兩片各自依紙緣拉正，去掉接縫側的黑底與紙邊陰影（最多 15 列），上下對接，左右以紙緣置中對齊。
+// 座標約定：R(θ) 正值 = 畫面上順時針（與 canvas rotate 相同，y 軸朝下）。
+// 片段 k 到合成座標（第一片的原圖座標）的轉換 M_k = [a, b, c, d, e, f]：X = a·x + b·y + c，Y = d·x + e·y + f。
+
+const STP = {
+  angMax: 5,        // 允許的相對旋轉
+  tplTop: 0.015,    // 範本從後一片頂端往下多少開始（片長比例）
+  tplH: 0.05,       // 範本高度（片長比例）
+  tplX: 0.1,        // 範本左右各留多少（片寬比例）
+  xSearch: 0.12,    // 左右位移搜尋範圍（片寬比例）
+  minY: 0.15,       // 後一片頂端最高可以落在前一片的哪裡（片長比例）
+  okScore: 0.5,     // 重疊吻合度門檻（輪廓相關係數）；低於這個改用對接（pilot 決定）
+  okUnique: 0.15,   // 唯一性門檻：最佳位置要比其他高度明顯好（pilot 決定）
+  blend: 10,        // 接縫兩側漸層 px
+  shadowMax: 15,    // 對接時接縫側最多去掉幾列陰影
+  bgFill: 20,       // 合成後沒有影像的地方填掃描黑底亮度
+  useGrad: false,
+  pad: 40,          // 合成圖四周多留的黑底（手動移動接縫時不會被切到）
+};
+
+const stRad = (a) => (a * Math.PI) / 180;
+
+function stGray(rgba, w, h) {
+  const g = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) g[i] = (299 * rgba[p] + 587 * rgba[p + 1] + 114 * rgba[p + 2] + 500) / 1000 | 0;
+  return g;
+}
+function stDown(g, w, h, f) {
+  const W = Math.floor(w / f), H = Math.floor(h / f), o = new Float32Array(W * H), inv = 1 / (f * f);
+  for (let y = 0; y < H; y++) {
+    const row = new Float64Array(W);
+    for (let yy = y * f; yy < y * f + f; yy++) { const b = yy * w; for (let x = 0; x < W; x++) { let s = 0; const b2 = b + x * f; for (let k = 0; k < f; k++) s += g[b2 + k]; row[x] += s; } }
+    for (let x = 0; x < W; x++) o[y * W + x] = row[x] * inv;
+  }
+  return { d: o, w: W, h: H, f };
+}
+function stDownRGBA(rgba, w, h, f) {
+  const W = Math.floor(w / f), H = Math.floor(h / f), o = new Uint8ClampedArray(W * H * 4), inv = 1 / (f * f);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let r = 0, g = 0, b = 0;
+    for (let yy = y * f; yy < y * f + f; yy++) for (let xx = x * f; xx < x * f + f; xx++) { const p = (yy * w + xx) * 4; r += rgba[p]; g += rgba[p + 1]; b += rgba[p + 2]; }
+    const q = (y * W + x) * 4; o[q] = r * inv; o[q + 1] = g * inv; o[q + 2] = b * inv; o[q + 3] = 255;
+  }
+  return { d: o, w: W, h: H };
+}
+function stSamp(d, w, h, x, y) {
+  if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return NaN;
+  const x0 = x | 0, y0 = y | 0, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0, fx = x - x0, fy = y - y0;
+  const i0 = y0 * w, i1 = y1 * w;
+  return (d[i0 + x0] * (1 - fx) + d[i0 + x1] * fx) * (1 - fy) + (d[i1 + x0] * (1 - fx) + d[i1 + x1] * fx) * fy;
+}
+// 輪廓強度（左右差＋上下差）：比對用輪廓而不是亮度，平滑的光暈、漸層不會被當成相同內容
+function stGrad(L) {
+  const { d, w, h } = L, o = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; o[i] = Math.abs(d[i + 1] - d[i - 1]) + Math.abs(d[i + w] - d[i - w]); }
+  return { d: o, w, h, f: L.f };
+}
+function stIntegral(d, w, h) {
+  const W = w + 1, S = new Float64Array(W * (h + 1)), Q = new Float64Array(W * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let rs = 0, rq = 0;
+    for (let x = 0; x < w; x++) { const v = d[y * w + x]; rs += v; rq += v * v; S[(y + 1) * W + x + 1] = S[y * W + x + 1] + rs; Q[(y + 1) * W + x + 1] = Q[y * W + x + 1] + rq; }
+  }
+  return { S, Q, W };
+}
+
+// 後一片（B）轉 θ 之後，取 q0=(qx0,qy0) 起、tw×th 的一塊當範本（B 以自身中心旋轉）
+function stTemplate(B, theta, qx0, qy0, tw, th) {
+  const c = Math.cos(stRad(theta)), s = Math.sin(stRad(theta)), cx = B.w / 2, cy = B.h / 2;
+  const t = new Float32Array(tw * th);
+  for (let v = 0; v < th; v++) for (let u = 0; u < tw; u++) {
+    const dx = qx0 + u - cx, dy = qy0 + v - cy;
+    const val = stSamp(B.d, B.w, B.h, cx + c * dx + s * dy, cy - s * dx + c * dy);
+    if (val !== val) return null;
+    t[v * tw + u] = val;
+  }
+  let m = 0; for (let i = 0; i < t.length; i++) m += t[i]; m /= t.length;
+  let n = 0; for (let i = 0; i < t.length; i++) { t[i] -= m; n += t[i] * t[i]; }
+  n = Math.sqrt(n); if (n < 1e-6 * t.length) return null;
+  for (let i = 0; i < t.length; i++) t[i] /= n;
+  return t;
+}
+// 在 A 裡找範本位置（正規化互相關），回傳最高分
+function stMatch(A, IA, T, tw, th, x0, x1, y0, y1) {
+  const n = tw * th; let best = { s: -2, x: 0, y: 0 };
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(A.w - tw, x1); y1 = Math.min(A.h - th, y1);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const W = IA.W, a = y * W + x, b = y * W + x + tw, c = (y + th) * W + x, d = (y + th) * W + x + tw;
+    const sum = IA.S[d] - IA.S[b] - IA.S[c] + IA.S[a], sq = IA.Q[d] - IA.Q[b] - IA.Q[c] + IA.Q[a];
+    const v = sq - (sum * sum) / n; if (v < 1e-3 * n) continue;
+    let dot = 0;
+    for (let j = 0; j < th; j++) { const ra = (y + j) * A.w + x, rt = j * tw; for (let i = 0; i < tw; i++) dot += T[rt + i] * A.d[ra + i]; }
+    const s = dot / Math.sqrt(v);
+    if (s > best.s) best = { s, x, y };
+  }
+  return best;
+}
+// 後一片頂端連續幾列幾乎全是掃描黑底（90% 以上很暗）
+function stTopBgRows(L) {
+  for (let y = 0; y < L.h * 0.3; y++) { let dark = 0; for (let x = 0; x < L.w; x++) if (L.d[y * L.w + x] < 45) dark++; if (dark < 0.9 * L.w) return y; }
+  return Math.floor(L.h * 0.3);
+}
+
+function stBottomBgRows(L) {
+  for (let k = 0; k < L.h * 0.3; k++) { const y = L.h - 1 - k; let dark = 0; for (let x = 0; x < L.w; x++) if (L.d[y * L.w + x] < 45) dark++; if (dark < 0.9 * L.w) return k; }
+  return Math.floor(L.h * 0.3);
+}
+
+// 重疊對位：回傳 B→A 的 θ 與位移 t（B 以自身中心旋轉後再平移，全尺寸座標），以及吻合度
+function stAlignOverlap(gA, wA, hA, gB, wB, hB) {
+  const raw4B = stDown(gB, wB, hB, 4), raw4A = stDown(gA, wA, hA, 4);
+  const bgTop = stTopBgRows(raw4B) * 4, bgBot = stBottomBgRows(raw4A) * 4;   // 後一片頂端、前一片底部的掃描黑底不算內容
+  // 對位用亮度（11/30 三組驗證過）；STP.useGrad 時改用輪廓
+  const pre = STP.useGrad ? stGrad : (L) => L;
+  const lv = {}; for (const f of [16, 4, 2]) lv[f] = { A: pre(f === 4 ? raw4A : stDown(gA, wA, hA, f)), B: pre(f === 4 ? raw4B : stDown(gB, wB, hB, f)) };
+  lv[1] = { A: pre({ d: gA, w: wA, h: hA, f: 1 }), B: pre({ d: gB, w: wB, h: hB, f: 1 }) };
+  const tplAt = (f, theta) => {
+    const B = lv[f].B, tw = Math.round(B.w * (1 - 2 * STP.tplX)), th = Math.max(4, Math.round(B.h * STP.tplH));
+    const qx0 = Math.round(B.w * STP.tplX);
+    const qy0 = Math.round((Math.max(STP.tplTop * hB, bgTop + 0.01 * hB) + Math.abs(Math.sin(stRad(theta))) * wB * 0.42) / f);
+    return { T: stTemplate(B, theta, qx0, qy0, tw, th), qx0, qy0, tw, th };
+  };
+  // 1/16：粗搜角度與位置
+  const A16 = lv[16].A, I16 = stIntegral(A16.d, A16.w, A16.h);
+  let best = null;
+  for (let theta = -STP.angMax; theta <= STP.angMax + 1e-9; theta += 0.5) {
+    const tp = tplAt(16, theta); if (!tp.T) continue;
+    const xs = Math.round(A16.w * STP.xSearch);
+    const m = stMatch(A16, I16, tp.T, tp.tw, tp.th, tp.qx0 - xs, tp.qx0 + xs, Math.round(A16.h * STP.minY), A16.h - Math.ceil(bgBot / 16) - tp.th);
+    if (!best || m.s > best.s) best = { s: m.s, theta, tx: (m.x - tp.qx0) * 16, ty: (m.y - tp.qy0) * 16 };
+  }
+  if (!best) return null;
+  // 唯一性：換一個明顯不同的高度（±3% 片長以外）如果也差不多一樣吻合，代表是上下連續的圖案（光柱、直線）造成的假對位
+  {
+    const tp = tplAt(16, best.theta), xs = Math.round(A16.w * STP.xSearch), by = Math.round(tp.qy0 + best.ty / 16), ex = Math.max(2, Math.round(0.03 * hA / 16));
+    const yLo = Math.round(A16.h * STP.minY), yHi = A16.h - Math.ceil(bgBot / 16) - tp.th;
+    const m1 = by - ex - 1 >= yLo ? stMatch(A16, I16, tp.T, tp.tw, tp.th, tp.qx0 - xs, tp.qx0 + xs, yLo, by - ex - 1) : { s: -2 };
+    const m2 = by + ex + 1 <= yHi ? stMatch(A16, I16, tp.T, tp.tw, tp.th, tp.qx0 - xs, tp.qx0 + xs, by + ex + 1, yHi) : { s: -2 };
+    best.second = Math.max(m1.s, m2.s);
+  }
+  const coarse = { s: best.s, second: best.second };
+  // 逐層細修
+  for (const [f, span, step, rad] of [[4, 0.5, 0.1, 8], [2, 0.15, 0.025, 4], [1, 0.1, 0.025, 4]]) { // 原尺寸那層也修角度（12/07 模擬發現只修位置會留下 0.1–0.2° 誤差）
+    const A = lv[f].A, IA = stIntegral(A.d, A.w, A.h); let nb = null;
+    const n = Math.round(span / step);
+    for (let k = -n; k <= n; k++) {
+      const theta = Math.round((best.theta + k * step) * 1000) / 1000;
+      if (Math.abs(theta) > STP.angMax) continue;
+      const tp = tplAt(f, theta); if (!tp.T) continue;
+      const ex = Math.round(tp.qx0 + best.tx / f), ey = Math.round(tp.qy0 + best.ty / f);
+      const m = stMatch(A, IA, tp.T, tp.tw, tp.th, ex - rad, ex + rad, ey - rad, ey + rad);
+      if (!nb || m.s > nb.s) nb = { s: m.s, theta, tx: (m.x - tp.qx0) * f, ty: (m.y - tp.qy0) * f };
+    }
+    if (nb) best = nb;
+  }
+  // 最後修角度：範本切成左右兩塊各自找位置（拋物線內插到小數 px），用左右高低差直接算殘餘角度。
+  // 只靠「哪個角度分數最高」會因為整數 px 位移而鋸齒狀跳動（12/07 左右並排模擬差 0.075°）。
+  {
+    const A = lv[1].A, IA = stIntegral(A.d, A.w, A.h);
+    for (let it = 0; it < 2; it++) {
+      const tp = tplAt(1, best.theta); if (!tp.T) break;
+      const pw = Math.round(tp.tw * 0.3), res = [];
+      for (const off of [0, tp.tw - pw]) {
+        const T = new Float32Array(pw * tp.th);
+        for (let v = 0; v < tp.th; v++) for (let u = 0; u < pw; u++) T[v * pw + u] = tp.T[v * tp.tw + off + u];
+        let m = 0; for (let i = 0; i < T.length; i++) m += T[i]; m /= T.length; let n = 0; for (let i = 0; i < T.length; i++) { T[i] -= m; n += T[i] * T[i]; } n = Math.sqrt(n); if (n < 1e-9) break; for (let i = 0; i < T.length; i++) T[i] /= n;
+        const ex = Math.round(tp.qx0 + off + best.tx), ey = Math.round(tp.qy0 + best.ty);
+        const mm = stMatch(A, IA, T, pw, tp.th, ex - 4, ex + 4, ey - 4, ey + 4);
+        const sc = (x, y) => stMatch(A, IA, T, pw, tp.th, x, x, y, y).s;
+        const par = (l, c, r) => { const d = l - 2 * c + r; return d < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / d)) : 0; };
+        const dy = par(sc(mm.x, mm.y - 1), mm.s, sc(mm.x, mm.y + 1));
+        res.push({ y: mm.y + dy - ey, x: off + pw / 2 });
+      }
+      if (res.length < 2) break;
+      const e = (Math.atan2(res[1].y - res[0].y, res[1].x - res[0].x) * 180) / Math.PI;
+      if (Math.abs(e) > 0.3) break;   // 太大代表兩塊沒對到同一處，不採用
+      const theta = Math.round((best.theta + e) * 1000) / 1000;
+      const tp2 = tplAt(1, theta); if (!tp2.T) break;
+      const ex = Math.round(tp2.qx0 + best.tx), ey = Math.round(tp2.qy0 + best.ty);
+      const m = stMatch(A, IA, tp2.T, tp2.tw, tp2.th, ex - 4, ex + 4, ey - 4, ey + 4);
+      best = { ...best, s: m.s, theta, tx: m.x - tp2.qx0, ty: m.y - tp2.qy0 };
+      if (Math.abs(e) < 0.01) break;
+    }
+  }
+  // 吻合度：整個重疊區（1/4）的相關係數
+  const A4 = lv[4].A, B4 = lv[4].B, M = stAffine(best.theta, best.tx, best.ty, wB, hB);
+  const inv = stInvert(M);
+  let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, yTop = Infinity;
+  for (let y = 0; y < A4.h; y++) for (let x = Math.floor(A4.w * 0.05); x < A4.w * 0.95; x++) {
+    const X = x * 4, Y = y * 4, bx = inv[0] * X + inv[1] * Y + inv[2], by = inv[3] * X + inv[4] * Y + inv[5];
+    if (by < bgTop + 0.01 * hB || bx < 0.05 * wB || bx > 0.95 * wB || Y > hA - bgBot - 0.01 * hA) continue;
+    const vb = stSamp(B4.d, B4.w, B4.h, bx / 4, by / 4); if (vb !== vb) continue;
+    const va = A4.d[y * A4.w + x];
+    n++; sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb; if (Y < yTop) yTop = Y;
+  }
+  let score = 0;
+  if (n > 200) { const cv = sab - (sa * sb) / n, va = saa - (sa * sa) / n, vb = sbb - (sb * sb) / n; score = va > 0 && vb > 0 ? cv / Math.sqrt(va * vb) : 0; }
+  const unique = coarse.s > 0 ? Math.round((1 - Math.max(0, coarse.second) / coarse.s) * 1000) / 1000 : 0;
+  return { theta: Math.round(best.theta * 100) / 100, tx: best.tx, ty: best.ty, tplScore: Math.round(best.s * 1000) / 1000, score: Math.round(score * 1000) / 1000, unique, overlap: Math.max(0, Math.round(hA - bgBot - yTop)), bgTop, bgBot };
+}
+
+function stAffine(theta, tx, ty, wB, hB) { // B 以中心旋轉 θ 再平移
+  const c = Math.cos(stRad(theta)), s = Math.sin(stRad(theta)), cx = wB / 2, cy = hB / 2;
+  return [c, -s, cx - c * cx + s * cy + tx, s, c, cy - s * cx - c * cy + ty];
+}
+function stCompose(M, L) { // 先 L 再 M
+  return [M[0] * L[0] + M[1] * L[3], M[0] * L[1] + M[1] * L[4], M[0] * L[2] + M[1] * L[5] + M[2],
+          M[3] * L[0] + M[4] * L[3], M[3] * L[1] + M[4] * L[4], M[3] * L[2] + M[4] * L[5] + M[5]];
+}
+function stInvert(M) {
+  const det = M[0] * M[4] - M[1] * M[3];
+  const a = M[4] / det, b = -M[1] / det, d = -M[3] / det, e = M[0] / det;
+  return [a, b, -(a * M[2] + b * M[5]), d, e, -(d * M[2] + e * M[5])];
+}
+const stApply = (M, x, y) => [M[0] * x + M[1] * y + M[2], M[3] * x + M[4] * y + M[5]];
+
+// 重疊區裡選接縫：A 座標的一列，兩片差異小、內容少（空白帶）
+function stPickSeam(gA, wA, hA, gB, wB, hB, M, bgTop, bgBot = 0) {
+  const inv = stInvert(M);
+  const marg = 30 + Math.abs(M[3]) * wB / 2;
+  const yB0 = Math.max(stApply(M, 0, bgTop + 0.01 * hB)[1], stApply(M, wB, bgTop + 0.01 * hB)[1]);
+  const lo = Math.ceil(yB0 + marg + STP.blend), hi = Math.floor(hA - bgBot - 0.01 * hA - marg - STP.blend);
+  if (hi <= lo) return Math.round((lo + hi) / 2);
+  const cost = new Float64Array(hi - lo + 1);
+  for (let y = lo; y <= hi; y++) {
+    let s = 0, n = 0;
+    for (let x = Math.floor(wA * 0.03); x < wA * 0.97; x += 4) {
+      const a = gA[y * wA + x], ga = Math.abs(gA[y * wA + x + 1] - gA[y * wA + x - 1]) + Math.abs(gA[(y + 1) * wA + x] - gA[(y - 1) * wA + x]);
+      const bx = inv[0] * x + inv[1] * y + inv[2], by = inv[3] * x + inv[4] * y + inv[5];
+      const b = stSamp(gB, wB, hB, bx, by); if (b !== b) continue;
+      s += Math.abs(a - b) + 0.5 * ga; n++;
+    }
+    cost[y - lo] = n ? s / n : 1e9;
+  }
+  // 平滑 ±blend 列，避免選到只有一列乾淨的位置
+  let bestY = lo, bestC = Infinity;
+  for (let y = lo; y <= hi; y++) {
+    let s = 0, n = 0; for (let k = -STP.blend; k <= STP.blend; k++) { const j = y - lo + k; if (j >= 0 && j < cost.length) { s += cost[j]; n++; } }
+    if (s / n < bestC) { bestC = s / n; bestY = y; }
+  }
+  return bestY;
+}
+
+// 對接：每片的紙緣角度與範圍（全尺寸、拉正後座標）
+function stPaper(rgba, w, h) {
+  const f = Math.max(1, Math.ceil(Math.max(w, h) / DET_LONG));
+  const sm = stDownRGBA(rgba, w, h, f);
+  const det = detectBorders(sm.d, sm.w, sm.h, 1 / f, w, h, 5, { minAngle: 0, weakMin: 0 });
+  return det;
+}
+// 拉正後座標的一列，取紙張範圍內的亮度中位數
+function stRowMed(g, w, h, angle, y, x0, x1) {
+  const c = Math.cos(stRad(angle)), s = Math.sin(stRad(angle)), cx = w / 2, cy = h / 2, a = [];
+  for (let x = x0; x < x1; x += 3) { const dx = x - cx, dy = y - cy; const v = stSamp(g, w, h, cx + c * dx - s * dy, cy + s * dx + c * dy); if (v === v) a.push(v); }
+  a.sort((p, q) => p - q); return a.length ? a[a.length >> 1] : 0;
+}
+// 從紙緣往內數，比內側明顯暗的列（陰影）有幾列；只看紙緣最外面幾列，用紙張範圍內的中位數
+function stShadowRows(g, w, h, angle, edgeY, dir, x0, x1) {
+  const ref = []; for (let k = 25; k <= 45; k += 4) ref.push(stRowMed(g, w, h, angle, edgeY - dir * k, x0, x1));
+  ref.sort((p, q) => p - q); const r = ref[ref.length >> 1];
+  let n = 0;
+  for (let k = 0; k < STP.shadowMax; k++) { const v = stRowMed(g, w, h, angle, edgeY - dir * k, x0, x1); if (v < r - Math.max(8, 0.12 * r)) n = k + 1; else if (k >= 5) break; }
+  return n;
+}
+function stAlignButt(pA, pB, gA, gB) {
+  const dA = pA.det, dB = pB.det;
+  const aA = dA.angle, aB = dB.angle;
+  const [ax0, , ax1, ay1] = dA.box, [bx0, by0, bx1] = dB.box;
+  const shA = stShadowRows(gA, pA.w, pA.h, aA, ay1 - 1, 1, ax0 + 20, ax1 - 20);
+  const shB = stShadowRows(gB, pB.w, pB.h, aB, by0, -1, bx0 + 20, bx1 - 20);
+  const edgeA = ay1 - shA, edgeB = by0 + shB;            // 拉正座標：A 的下緣、B 的上緣
+  const d = [((ax0 + ax1) - (bx0 + bx1)) / 2, edgeA - edgeB];
+  // p_A = R(aA)(R(-aB)(p_B - cB) + cB + d - cA) + cA
+  const cA = [pA.w / 2, pA.h / 2], cB = [pB.w / 2, pB.h / 2];
+  const toA = (x, y) => { // A 拉正座標 → A 原圖座標
+    const c = Math.cos(stRad(aA)), s = Math.sin(stRad(aA)), dx = x - cA[0], dy = y - cA[1];
+    return [cA[0] + c * dx - s * dy, cA[1] + s * dx + c * dy];
+  };
+  const q = toA(cB[0] + d[0], cB[1] + d[1]);
+  const theta = aA - aB;
+  const M = stAffine(theta, q[0] - cB[0], q[1] - cB[1], pB.w, pB.h);
+  // 接縫：A 拉正座標的 y=edgeA 這條線，換回 A 原圖座標
+  const p1 = toA(0, edgeA), p2 = toA(pA.w, edgeA);
+  const m = (p2[1] - p1[1]) / (p2[0] - p1[0]);
+  const widthDiff = Math.abs((ax1 - ax0) - (bx1 - bx0));
+  return { M, theta, seam: { s: p1[1] - m * p1[0], m }, shA, shB, widthDiff, paperW: ax1 - ax0 };
+}
+
+function stTranspose(rgba, w, h) {
+  const o = new Uint8ClampedArray(w * h * 4), s32 = new Uint32Array(rgba.buffer, rgba.byteOffset, w * h), o32 = new Uint32Array(o.buffer);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o32[x * h + y] = s32[y * w + x];
+  return o;
+}
+
+// ---------- 合成計畫 ----------
+// pieces = [{ rgba, w, h }]，dir = "v"（上下）或 "h"（左右；轉置成上下處理）
+// force：每條接縫指定 "overlap" / "butt"（null = 自動）
+// 回傳的計畫都在「處理座標」（左右接時是轉置後的座標），frame 是合成圖範圍（含 pad）
+function stitchPlan(pieces, dir = "v", force = []) {
+  if (pieces.length < 2) throw new Error("至少要兩片");
+  let P = pieces.map((p) => ({ rgba: p.rgba, w: p.w, h: p.h }));
+  if (dir === "h") P = P.map((p) => ({ rgba: stTranspose(p.rgba, p.w, p.h), w: p.h, h: p.w }));
+  for (const p of P) p.g = stGray(p.rgba, p.w, p.h);
+  const M = [[1, 0, 0, 0, 1, 0]], seams = [], notes = []; let conf = "high";
+  for (let k = 1; k < P.length; k++) {
+    const A = P[k - 1], B = P[k];
+    let info = null, mode = force[k - 1] || null, L, seamLocal;
+    if (mode !== "butt") {
+      info = stAlignOverlap(A.g, A.w, A.h, B.g, B.w, B.h);
+      if (!mode) mode = info && info.score >= STP.okScore && info.unique >= STP.okUnique ? "overlap" : "butt";
+    }
+    const sm = { mode, k, forced: !!force[k - 1] };
+    if (mode === "overlap") {
+      L = stAffine(info.theta, info.tx, info.ty, B.w, B.h);
+      const y = stPickSeam(A.g, A.w, A.h, B.g, B.w, B.h, L, info.bgTop, info.bgBot);
+      seamLocal = { s: y, m: 0 };
+      Object.assign(sm, { score: info.score, unique: info.unique, angle: info.theta, overlap: info.overlap, seamY: y });
+      if (info.score < STP.okScore || info.unique < STP.okUnique) { conf = "check"; notes.push(`接縫 ${k}：指定為重疊，但吻合度 ${info.score}、唯一性 ${info.unique}，請確認`); }
+    } else {
+      A.det = A.det || stPaper(A.rgba, A.w, A.h); B.det = B.det || stPaper(B.rgba, B.w, B.h);
+      const b = stAlignButt(A, B, A.g, B.g);
+      L = b.M; seamLocal = b.seam;
+      Object.assign(sm, { score: info ? info.score : null, unique: info ? info.unique : null, angle: Math.round(b.theta * 100) / 100, seamY: Math.round(b.seam.s + b.seam.m * A.w / 2), shadow: [b.shA, b.shB] });
+      if (!force[k - 1]) { conf = "check"; notes.push(`接縫 ${k}：找不到可靠的重疊（吻合度 ${info ? info.score : "—"}，唯一性 ${info ? info.unique : "—"}），改用紙緣對接`); }
+      if (A.det.status !== "ok" || B.det.status !== "ok" || A.det.conf !== "high" || B.det.conf !== "high") { conf = "check"; notes.push(`接縫 ${k}：紙緣不清楚，對接位置請確認`); }
+      if (b.widthDiff > 0.01 * b.paperW) { conf = "check"; notes.push(`接縫 ${k}：兩片紙寬差 ${Math.round(b.widthDiff)}px`); }
+    }
+    M.push(stCompose(M[k - 1], L));
+    const p1 = stApply(M[k - 1], 0, seamLocal.s), p2 = stApply(M[k - 1], A.w, seamLocal.s + seamLocal.m * A.w);
+    const m = (p2[1] - p1[1]) / (p2[0] - p1[0]);
+    sm.line = { s: p1[1] - m * p1[0], m };
+    seams.push(sm);
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  P.forEach((p, k) => { for (const [x, y] of [[0, 0], [p.w, 0], [0, p.h], [p.w, p.h]]) { const [X, Y] = stApply(M[k], x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } });
+  const pad = STP.pad;
+  x0 = Math.floor(x0) - pad; y0 = Math.floor(y0) - pad;
+  const frame = { x0, y0, W: Math.ceil(x1) + pad - x0, H: Math.ceil(y1) + pad - y0 };
+  return { dir, M, seams, conf, notes, frame, sizes: P.map((p) => [p.w, p.h]) };
+}
+
+// 手動調整：adj[j] = { dx, dy, da }（處理座標），作用在第 j+1 片以及之後所有片；da 以接縫中點旋轉
+function stEffective(plan, adj = []) {
+  const { M, seams, frame } = plan, E = [[1, 0, 0, 0, 1, 0]];
+  let cur = [1, 0, 0, 0, 1, 0];
+  const lines = [];
+  for (let j = 0; j < seams.length; j++) {
+    // 接縫線跟著前一片走
+    const L = seams[j].line, xa = frame.x0, xb = frame.x0 + frame.W;
+    const q1 = stApply(cur, xa, L.s + L.m * xa), q2 = stApply(cur, xb, L.s + L.m * xb), mm = (q2[1] - q1[1]) / (q2[0] - q1[0]);
+    lines.push({ s: q1[1] - mm * q1[0], m: mm });
+    const a = adj[j];
+    if (a && (a.dx || a.dy || a.da)) {
+      const xm = frame.x0 + frame.W / 2, ym = lines[j].s + lines[j].m * xm;
+      const c = Math.cos(stRad(a.da || 0)), s = Math.sin(stRad(a.da || 0));
+      const G = [c, -s, xm - c * xm + s * ym + (a.dx || 0), s, c, ym - s * xm - c * ym + (a.dy || 0)];
+      cur = stCompose(G, cur);
+    }
+    E.push(cur);
+  }
+  return { M: M.map((m, k) => stCompose(E[k], m)), lines };
+}
+
+// 依計畫畫出合成圖（原尺寸、含漸層接縫）
+function stitchRender(pieces, plan, adj = []) {
+  let P = pieces.map((p) => ({ rgba: p.rgba, w: p.w, h: p.h }));
+  if (plan.dir === "h") P = P.map((p) => ({ rgba: stTranspose(p.rgba, p.w, p.h), w: p.h, h: p.w }));
+  const { M, lines } = stEffective(plan, adj), { x0, y0, W, H } = plan.frame;
+  const out = new Uint8ClampedArray(W * H * 4), invs = M.map(stInvert);
+  const samp = (k, X, Y, px) => {
+    const p = P[k], iv = invs[k], x = iv[0] * X + iv[1] * Y + iv[2], y = iv[3] * X + iv[4] * Y + iv[5];
+    if (x < 0 || y < 0 || x > p.w - 1 || y > p.h - 1) return false;
+    const xa = x | 0, ya = y | 0, xb = xa + 1 < p.w ? xa + 1 : xa, yb = ya + 1 < p.h ? ya + 1 : ya, fx = x - xa, fy = y - ya, d = p.rgba;
+    const i00 = (ya * p.w + xa) * 4, i10 = (ya * p.w + xb) * 4, i01 = (yb * p.w + xa) * 4, i11 = (yb * p.w + xb) * 4;
+    for (let c = 0; c < 3; c++) px[c] = (d[i00 + c] * (1 - fx) + d[i10 + c] * fx) * (1 - fy) + (d[i01 + c] * (1 - fx) + d[i11 + c] * fx) * fy;
+    return true;
+  };
+  const pa = [0, 0, 0], pb = [0, 0, 0], bl = STP.blend;
+  for (let oy = 0; oy < H; oy++) for (let ox = 0; ox < W; ox++) {
+    const X = ox + x0, Y = oy + y0;
+    let k = 0, near = -1, dist = 0;
+    for (let j = 0; j < lines.length; j++) { const dd = Y - (lines[j].s + lines[j].m * X); if (dd > 0) k = j + 1; if (Math.abs(dd) < bl && near < 0) { near = j; dist = dd; } }
+    const q = (oy * W + ox) * 4; let ok = false;
+    if (near >= 0) {
+      const ha = samp(near, X, Y, pa), hb = samp(near + 1, X, Y, pb);
+      if (ha && hb) { const t = (dist + bl) / (2 * bl); for (let c = 0; c < 3; c++) out[q + c] = pa[c] * (1 - t) + pb[c] * t; ok = true; }
+      else if (ha || hb) { const s = ha ? pa : pb; for (let c = 0; c < 3; c++) out[q + c] = s[c]; ok = true; }
+    }
+    if (!ok) for (const kk of [k, k - 1, k + 1]) { if (kk < 0 || kk >= P.length) continue; if (samp(kk, X, Y, pa)) { for (let c = 0; c < 3; c++) out[q + c] = pa[c]; ok = true; break; } }
+    if (!ok) out[q] = out[q + 1] = out[q + 2] = STP.bgFill;
+    out[q + 3] = 255;
+  }
+  if (plan.dir === "h") return { rgba: stTranspose(out, W, H), w: H, h: W };
+  return { rgba: out, w: W, h: H };
+}
+
+// 合成圖（顯示座標）的大小
+function stFrameSize(plan) { return plan.dir === "h" ? [plan.frame.H, plan.frame.W] : [plan.frame.W, plan.frame.H]; }
+
+// Node 測試用：計畫＋成品一次做完
+function stitchPieces(pieces, dir = "v", force = []) {
+  const plan = stitchPlan(pieces, dir, force), r = stitchRender(pieces, plan);
+  const seams = plan.seams.map((s) => ({ ...s, line: { s: s.line.s + s.line.m * plan.frame.x0 - plan.frame.y0, m: s.line.m } }));
+  for (const s of seams) s.seamY = s.mode === "overlap" ? Math.round(s.seamY) : s.seamY;
+  return { ...r, plan, seams, conf: plan.conf, notes: plan.notes };
+}
+
+
+// ===== status.js =====
+// ===== 已處理判斷（checksum，v4.1；瀏覽器與 Node 共用） =====
+// 依 schema（claude/skip-processed-schema-2026-12-07.md）：
+//   指紋＝SHA-256 前 16 碼。紀錄第 17 欄＝原檔指紋、第 18 欄＝新檔指紋。
+//   狀態：done 已處理（指紋）、done_size 已處理（依檔案大小，舊紀錄）、modified 已處理、之後又改過、
+//         rej 退回過、沒動、rej_mod 退回後改過（視同工具外已處理）、new 新檔。
+const ST_LABEL = { done: "已處理", done_size: "已處理（依檔案大小）", modified: "已處理、之後又改過", rej: "退回過、沒動", rej_mod: "退回後改過", new: "新檔" };
+const ST_SKIP = { done: true, done_size: true, modified: true, rej_mod: true, rej: true, new: false };
+
+function stNum(v) { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; }
+function stDims(v) { const m = String(v || "").match(/^(\d+)x(\d+)$/); return m ? [+m[1], +m[2]] : null; }
+// 重掃判斷：目前尺寸比工具當時寫出的大（長寬各自排序後比，轉 90° 也算同一個；大 1% 以上）
+function stLooksRescan(cur, out) {
+  if (!cur || !out) return false;
+  const a = cur.slice().sort((x, y) => x - y), b = out.slice().sort((x, y) => x - y);
+  return a[0] >= b[0] * 1.01 && a[1] >= b[1] * 1.01;
+}
+
+// rows：紀錄檔所有列（含表頭也可以）；files：[{ name, size, hash }]
+function classifyFiles(rows, files) {
+  const doneHash = new Map(), rejHash = new Map(), byName = new Map(), rej = new Map();
+  let last = null;
+  for (const r0 of rows) {
+    if (!r0 || r0[0] === "時間") continue;
+    const r = r0.slice(); while (r.length < 18) r.push("");
+    const name = r[1], act = r[2], h17 = r[16] || null, h18 = r[17] || null, ref = `${r[0]} ${act}`;
+    if (act === "覆蓋" || act === "合成") {
+      byName.set(name, { size: stNum(r[10]), hash: h18, ref, time: r[0], dims: stDims(r[8]) });
+      if (h18) doneHash.set(h18, { name, ref });
+      rej.delete(name);
+      if (act === "合成") for (const p of String(r[12] || "").split("|").filter(Boolean).slice(1)) { byName.delete(p); rej.delete(p); }
+      if (!last || r[0] >= last.time) last = { time: r[0], name, act };
+    } else if (act === "改名") {
+      const old = r[15];
+      if (old && byName.has(old)) { byName.set(name, byName.get(old)); byName.delete(old); } else byName.delete(name);
+      if (old && rej.has(old)) { rej.set(name, rej.get(old)); rej.delete(old); } else rej.delete(name);
+      if (h18) doneHash.set(h18, { name, ref });
+      if (last && old && last.name === old) last = { ...last, name };   // 上次處理的檔後來改名（例如合成後補號）
+    } else if (act === "登記" || act === "補指紋") {
+      byName.set(name, { size: stNum(r[10]), hash: h18, ref, time: r[0], dims: stDims(r[8]) });
+      if (h18) doneHash.set(h18, { name, ref });
+      rej.delete(name);
+    } else if (act === "退回") {
+      rej.set(name, { size: stNum(r[9]), hash: h17, ref });
+      if (h17) rejHash.set(h17, { name, ref });
+    }
+  }
+  const out = {};
+  for (const f of files) {
+    let cls, ref = null, backfill = false, note = "";
+    if (f.hash && doneHash.has(f.hash)) { cls = "done"; ref = doneHash.get(f.hash).ref; }
+    else if (byName.has(f.name)) {
+      const e = byName.get(f.name); ref = e.ref;
+      if (!e.hash && e.size !== null && e.size === f.size) { cls = "done_size"; backfill = true; }
+      else if (stLooksRescan(f.dims, e.dims)) { cls = "new"; note = "疑似重掃（尺寸比工具寫出的大）"; }
+      else cls = "modified";
+    } else if (rej.has(f.name)) {
+      const e = rej.get(f.name); ref = e.ref;
+      cls = (e.hash ? e.hash === f.hash : e.size !== null && e.size === f.size) ? "rej" : "rej_mod";
+    } else if (f.hash && rejHash.has(f.hash)) { cls = "rej"; ref = rejHash.get(f.hash).ref; }
+    else cls = "new";
+    out[f.name] = { cls, ref, backfill, note };
+  }
+  return { status: out, last };
+}
+
+// 件號清單 → 「001–115、117、120–125」
+function stRanges(nums) {
+  const a = [...new Set(nums.filter((n) => n !== null))].sort((x, y) => x - y), out = [];
+  let s = null, e = null;
+  for (const n of a) { if (s === null) { s = e = n; } else if (n === e + 1) e = n; else { out.push([s, e]); s = e = n; } }
+  if (s !== null) out.push([s, e]);
+  const f = (n) => String(n).padStart(3, "0");
+  return out.map(([x, y]) => (x === y ? f(x) : `${f(x)}–${f(y)}`)).join("、");
+}
+
+
+
+</script>
+<script>
+// ===== 介面與流程 =====
+const $ = (id) => document.getElementById(id);
+const LOG_NAME = "_黑邊轉向紀錄.csv";
+const PREVIEW_LONG = 1600;
+const NAME_RE2 = /^(.+)_(\d+)\.tiff?$/i;
+const STRIP_OPTS = { minAngle: 0.05, weakMin: 0.05 }; // 合成長條：0.05° 以上就拉正（SPEC 12/07）
+
+const state = { dir: null, items: [], filter: "all", focus: -1, logRows: [], busy: false, pick: null, allNames: [], status: null, files: [], hcache: new Map(), last: null };
+
+// ---------- 資料夾與紀錄 ----------
+async function readLog(dir) {
+  try {
+    const fh = await dir.getFileHandle(LOG_NAME);
+    const text = (await (await fh.getFile()).text()).replace(/^﻿/, "");
+    return text.split(/\r?\n/).filter(Boolean).map(parseCsvLine);
+  } catch { return []; }
+}
+function parseCsvLine(s) {
+  const out = []; let cur = "", q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === ",") { out.push(cur); cur = ""; } else cur += c;
+  }
+  out.push(cur); return out;
+}
+const csvCell = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+// 前 12 欄與 v3.1 相同；v4 新增 4 欄（schema 12/07）
+const LOG_HEAD = ["時間", "檔名", "動作", "自動判斷", "傾斜角(度)", "裁切框(原圖 x0,y0,x1,y1)", "旋轉(順時針度)", "原尺寸", "新尺寸", "原檔位元組", "新檔位元組", "說明", "片段", "方向", "接縫", "改名自", "原檔指紋", "新檔指紋"];
+// 指紋：SHA-256 前 16 碼（v4.1，schema 12/07）
+async function sha16(bytes) { const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)); let s = ""; for (let i = 0; i < 8; i++) s += d[i].toString(16).padStart(2, "0"); return s; }
+function withHash(row, h17, h18) { const r = row.slice(); while (r.length < 16) r.push(""); r[16] = h17 || ""; r[17] = h18 || ""; return r; }
+
+async function appendLog(dir, rows) {
+  const old = await readLog(dir);
+  const all = old.length ? old : [LOG_HEAD];
+  if (all[0][0] === "時間") all[0] = LOG_HEAD; // 舊表頭補上新欄位
+  for (const r of rows) { const x = r.slice(); while (x.length < LOG_HEAD.length) x.push(""); all.push(x); }
+  const text = "﻿" + all.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const fh = await dir.getFileHandle(LOG_NAME, { create: true });
+  const w = await fh.createWritable(); await w.write(text); await w.close();
+  state.logRows = all;
+}
+// 「已處理過」照紀錄順序推算（schema 第二節）：覆蓋／合成 → 已處理；合成的其他片段移除；改名 → 狀態跟著新檔名
+function replayDone(rows) {
+  const done = new Set();
+  for (const r of rows) {
+    if (r[0] === "時間") continue;
+    const name = r[1], act = r[2];
+    if (act === "覆蓋") done.add(name);
+    else if (act === "合成") { done.add(name); for (const p of String(r[12] || "").split("|").filter(Boolean).slice(1)) done.delete(p); }
+    else if (act === "改名") { const old = r[15]; if (old && done.has(old)) { done.delete(old); done.add(name); } else done.delete(name); }
+  }
+  return done;
+}
+
+function itemNumber(name) {
+  const m = name.match(NAME_RE2); if (!m) return null;
+  const nums = m[1].match(/\d+/g); return nums ? parseInt(nums[nums.length - 1], 10) : null;
+}
+function itemKey(name) { const m = name.match(NAME_RE2); return m ? m[1] : name.replace(/\.tiff?$/i, ""); }
+function pageInfo(name) { const m = name.match(NAME_RE2); return m ? { key: m[1], p: parseInt(m[2], 10), digits: m[2].length, ext: name.slice(name.lastIndexOf(".")) } : null; }
+const shortName = (n) => { const m = n.match(/(\d+_\d+)\.tiff?$/i); return m ? m[1] : n; };
+
+// ---------- 解碼 ----------
+function addAdobeNoTransform(jpg) {
+  // TIFF 標示 RGB、JPEG 內沒有 YCbCr 標記時，告訴瀏覽器不要做色彩轉換
+  const app14 = new Uint8Array([0xff, 0xee, 0, 14, 0x41, 0x64, 0x6f, 0x62, 0x65, 0, 100, 0, 0, 0, 0, 0]);
+  const out = new Uint8Array(jpg.length + app14.length);
+  out.set(jpg.subarray(0, 2)); out.set(app14, 2); out.set(jpg.subarray(2), 2 + app14.length);
+  return out;
+}
+async function decodeTiff(bytes) {
+  const t = parseTiff(bytes);
+  if (t.bpc !== 8) throw new TiffError(`目前只支援每色 8-bit 的 TIFF（這個檔是 ${t.bpc}-bit），請用 FastStone 處理`);
+  if (!(t.spp === 3 || t.spp === 1)) throw new TiffError("不支援的色彩模式");
+  const cv = document.createElement("canvas"); cv.width = t.width; cv.height = t.height;
+  const ctx = cv.getContext("2d");
+  if (t.kind === "jpeg") {
+    for (const b of t.bands) {
+      const data = t.colorTransform === 0 ? addAdobeNoTransform(b.data) : b.data;
+      const bmp = await createImageBitmap(new Blob([data], { type: "image/jpeg" }), { colorSpaceConversion: "none" });
+      ctx.drawImage(bmp, 0, b.y); bmp.close();
+    }
+  } else {
+    const px = await rawPixels(t);
+    const id = ctx.createImageData(t.width, t.height), d = id.data, N = t.width * t.height;
+    if (t.spp === 3) for (let i = 0, p = 0, q = 0; i < N; i++, p += 3, q += 4) { d[q] = px[p]; d[q + 1] = px[p + 1]; d[q + 2] = px[p + 2]; d[q + 3] = 255; }
+    else { const inv = t.photo === 0; for (let i = 0, q = 0; i < N; i++, q += 4) { const v = inv ? 255 - px[i] : px[i]; d[q] = d[q + 1] = d[q + 2] = v; d[q + 3] = 255; } }
+    ctx.putImageData(id, 0, 0);
+  }
+  return { canvas: cv, tiff: t };
+}
+function scaled(src, W, H, long) {
+  const s = Math.min(1, long / Math.max(W, H));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(W * s)); c.height = Math.max(1, Math.round(H * s));
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+  x.drawImage(src, 0, 0, c.width, c.height);
+  return { canvas: c, s };
+}
+function canvasFromRGBA(rgba, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").putImageData(new ImageData(rgba, w, h), 0, 0); return c;
+}
+
+// ---------- 套用裁切／拉正／轉向 ----------
+// src 為原圖縮放 srcScale 倍後的影像
+function renderOut(src, srcScale, it) {
+  const [W0, H0] = it.size;
+  const crop = it.crop && it.det && it.det.status === "ok";
+  const box = crop ? it.det.box : [0, 0, W0, H0];
+  const angle = crop ? it.det.angle : 0;
+  const bw = Math.max(1, Math.round((box[2] - box[0]) * srcScale)), bh = Math.max(1, Math.round((box[3] - box[1]) * srcScale));
+  const r = ((it.rot % 4) + 4) % 4;
+  const c = document.createElement("canvas"); c.width = r % 2 ? bh : bw; c.height = r % 2 ? bw : bh;
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+  const bg = it.det ? it.det.bg || 0 : 0;
+  x.fillStyle = `rgb(${bg},${bg},${bg})`; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate((r * Math.PI) / 2);
+  x.translate(-bw / 2 - box[0] * srcScale, -bh / 2 - box[1] * srcScale);
+  if (angle) { const cx = (W0 * srcScale) / 2, cy = (H0 * srcScale) / 2; x.translate(cx, cy); x.rotate((-angle * Math.PI) / 180); x.translate(-cx, -cy); }
+  x.drawImage(src, 0, 0, W0 * srcScale, H0 * srcScale);
+  return c;
+}
+function drawBefore(cv, img, it, sc) {
+  cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext("2d"); x.drawImage(img, 0, 0);
+  if (it.kind === "stitch") drawSeams(x, it, it.st.adj, sc, 0);
+  if (!it.det || it.det.status !== "ok" || !it.crop) return;
+  const [W0, H0] = it.size, [b0, b1, b2, b3] = it.det.box, a = (it.det.angle * Math.PI) / 180;
+  x.save(); x.translate((W0 * sc) / 2, (H0 * sc) / 2); x.rotate(a); x.translate((-W0 * sc) / 2, (-H0 * sc) / 2);
+  x.strokeStyle = it.det.conf === "high" ? "#1fd65a" : "#ff9800"; x.lineWidth = Math.max(2, img.width / 250);
+  x.strokeRect(b0 * sc, b1 * sc, (b2 - b0) * sc, (b3 - b1) * sc); x.restore();
+}
+
+// ---------- 掃描 ----------
+async function listTiffs(dir) {
+  const out = [];
+  for await (const [name, h] of dir.entries()) if (h.kind === "file" && /\.tiff?$/i.test(name) && !name.startsWith(".")) out.push({ name, handle: h });
+  out.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant", { numeric: true }));
+  return out;
+}
+
+// 偵測＋原尺寸收尾＋預覽（單張與合成共用；單張 opts 為空，結果與 v3.1 相同）
+async function analyzeCanvas(it, canvas, W, H, opts) {
+  const det = scaled(canvas, W, H, DET_LONG);
+  const id = det.canvas.getContext("2d").getImageData(0, 0, det.canvas.width, det.canvas.height);
+  const d0 = detectBorders(id.data, det.canvas.width, det.canvas.height, det.s, W, H, 5, opts);
+  // 原尺寸收尾：修細黑邊、四邊往內多切（不碰到字）
+  const tmp = renderOut(canvas, 1, { size: [W, H], det: d0, crop: true, rot: 0 });
+  const full = tmp.getContext("2d").getImageData(0, 0, tmp.width, tmp.height);
+  it.det = refineBorders(d0, full.data, tmp.width, tmp.height);
+  tmp.width = tmp.height = 0;
+  const pv = scaled(canvas, W, H, PREVIEW_LONG);
+  it.pvScale = pv.s;
+  it.preview = await createImageBitmap(pv.canvas);
+  det.canvas.width = 0; pv.canvas.width = 0;
+}
+async function analyzeOne(it) {
+  const file = await it.handle.getFile();
+  it.bytes0 = file.size; it.mtime0 = file.lastModified;
+  const { canvas, tiff } = await decodeTiff(new Uint8Array(await file.arrayBuffer()));
+  it.size = [tiff.width, tiff.height]; it.fmt = tiff.kind === "jpeg" ? "JPEG" : "無壓縮/無損";
+  await analyzeCanvas(it, canvas, tiff.width, tiff.height, {});
+  canvas.width = canvas.height = 0;
+  // 沒有黑邊也沒有細黑邊 → 看起來已經修過，預設不裁
+  it.looksDone = !it.det.hadBorder && !it.det.hadSliver;
+  it.autoDet = JSON.parse(JSON.stringify(it.det));
+  it.crop = !it.looksDone;
+  it.rot = 0;
+  it.status = "ready";
+}
+
+function needsWork(it) {
+  if (it.kind === "stitch") return it.status === "ready";
+  return it.status === "ready" && ((it.crop && it.det.status === "ok") || it.rot % 4 !== 0);
+}
+const active = (it) => !it.inStitch;
+
+async function scan() {
+  if (!state.dir || state.busy) return;
+  cancelPick();
+  state.busy = true; $("scan").disabled = $("pick").disabled = true;
+  const some = $("rSome").checked;
+  const from = some && $("rFrom").value.trim() !== "" ? parseInt($("rFrom").value, 10) : null;
+  const to = some && $("rTo").value.trim() !== "" ? parseInt($("rTo").value, 10) : null;
+  await buildStatus();   // 指紋有快取，沒變的檔不重算
+  const all = state.files.map((f) => ({ name: f.name, handle: f.handle }));
+  const incRej = $("incRej").checked, incDone = $("incDone").checked;
+  const skipOf = (n) => { const c = state.status[n].cls; if (c === "new") return false; if (c === "rej") return !incRej && !incDone; return !incDone; };
+  const files = all.filter((f) => {
+    const n = itemNumber(f.name);
+    if (from !== null && (n === null || n < from)) return false;
+    if (to !== null && (n === null || n > to)) return false;
+    return true;
+  });
+  state.items = files.map((f) => ({ ...f, status: "pending", prevDone: state.status[f.name].cls !== "new", stCls: state.status[f.name].cls, decision: null, notes: [] }));
+  const todo = state.items.filter((it) => !skipOf(it.name));
+  for (const it of state.items) if (!todo.includes(it)) it.status = "skipped";
+  $("reviewWrap").classList.remove("hidden"); $("bar").classList.remove("hidden"); $("resultWrap").classList.add("hidden");
+  $("progWrap").classList.remove("hidden"); $("prog").max = Math.max(1, todo.length); $("prog").value = 0;
+  renderTabs(); $("grid").innerHTML = "";
+  for (let i = 0; i < todo.length; i++) {
+    const it = todo[i];
+    $("progText").textContent = `分析中 ${i + 1} / ${todo.length}：${it.name}`;
+    try { await analyzeOne(it); }
+    catch (e) { it.status = "error"; it.error = e.message || String(e); }
+    $("prog").value = i + 1;
+    addCard(it); updateBar(); renderTabs();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const skipped = state.items.filter((it) => it.status === "skipped").length;
+  $("progText").textContent = `分析完成：${todo.length} 個檔案` + (skipped ? `（另有 ${skipped} 個依進度總覽略過）` : "");
+  state.busy = false; $("scan").disabled = $("pick").disabled = false;
+  applyFilter(); updateBar();
+}
+
+// ---------- 進度總覽（指紋比對，v4.1） ----------
+// 選好資料夾就算每個檔案的指紋，跟紀錄比對分類；指紋依「檔名＋大小＋修改時間」快取，重算只算有變的檔
+async function buildStatus() {
+  if (!state.dir) return;
+  const t0 = performance.now();
+  $("ovWrap").classList.remove("hidden"); $("ovBody").innerHTML = ""; $("ovProg").textContent = "讀取紀錄與檔案清單…";
+  state.logRows = await readLog(state.dir);
+  const list = await listTiffs(state.dir), files = [];
+  for (let i = 0; i < list.length; i++) {
+    const f = await list[i].handle.getFile(), key = `${list[i].name}|${f.size}|${f.lastModified}`;
+    let h = state.hcache.get(key);
+    if (!h) {
+      const buf = await f.arrayBuffer(); let dims = null;
+      try { const t = parseTiff(new Uint8Array(buf)); dims = [t.width, t.height]; } catch {}
+      h = { hash: await sha16(buf), dims }; state.hcache.set(key, h);
+    }
+    files.push({ name: list[i].name, size: f.size, mtime: f.lastModified, hash: h.hash, dims: h.dims, handle: list[i].handle });
+    if (i % 10 === 9) { $("ovProg").textContent = `計算指紋 ${i + 1} / ${list.length}`; await new Promise((r) => setTimeout(r, 0)); }
+  }
+  const r = classifyFiles(state.logRows, files);
+  state.files = files; state.status = r.status; state.last = r.last; state.allNames = files.map((f) => f.name);
+  state.statusMs = Math.round(performance.now() - t0);
+  renderOverview();
+}
+function renderOverview() {
+  const st = state.status, files = state.files; if (!st) return;
+  const by = {}; for (const f of files) (by[st[f.name].cls] = by[st[f.name].cls] || []).push(f);
+  const nums = (arr) => arr.map((f) => itemNumber(f.name));
+  const row = (k, label, arr, note, showNames) => arr && arr.length ? `<tr><td class="ov-${k}">${label}</td><td>${arr.length} 張</td><td>${stRanges(nums(arr))}${showNames ? `<div class="small">${arr.map((f) => shortName(f.name)).join(" ")}</div>` : ""}${note ? `<div class="small">${note}</div>` : ""}</td></tr>` : "";
+  const done = [...(by.done || []), ...(by.done_size || [])];
+  let html = `<table class="log ov">` +
+    row("done", "已處理", done, by.done_size && by.done_size.length ? `其中 ${by.done_size.length} 張是舊紀錄、依檔案大小判斷；下次覆蓋或登記時會補記指紋` : "") +
+    row("modified", "已處理、之後又改過", by.modified, "工具覆蓋後又被改過（例如 FastStone），跳過", true) +
+    row("rej_mod", "退回後改過", by.rej_mod, "退回後已在工具外處理，跳過", true) +
+    row("rej", "退回過、沒動", by.rej, "勾「包含退回過的檔案」才會分析", true) +
+    row("new", "新檔", by.new, (by.new || []).some((f) => st[f.name].note) ? "疑似重掃：" + by.new.filter((f) => st[f.name].note).map((f) => shortName(f.name)).join("、") + "（檔名處理過，但尺寸比工具寫出的大）" : "", true) + "</table>";
+  // 同一件裡有新檔也有其他狀態的頁
+  const mixed = [];
+  const byItem = {}; for (const f of files) { const n = itemNumber(f.name); (byItem[n] = byItem[n] || []).push(f); }
+  for (const n of Object.keys(byItem)) { const fs = byItem[n], cl = new Set(fs.map((f) => st[f.name].cls)); if (cl.has("new") && cl.size > 1) mixed.push(`${String(n).padStart(3, "0")}（新檔：${fs.filter((f) => st[f.name].cls === "new").map((f) => shortName(f.name)).join("、")}）`); }
+  if (mixed.length) html += `<div class="small" style="margin-top:6px">同一件裡夾著新檔：${mixed.join("；")}</div>`;
+  if (state.last) html += `<div style="margin-top:6px">上次處理到 <b>${shortName(state.last.name)}</b>（${state.last.time.slice(0, 16)}，${state.last.act}）</div>`;
+  $("ovBody").innerHTML = html;
+  $("ovProg").textContent = `共 ${files.length} 個檔，指紋比對 ${(state.statusMs / 1000).toFixed(1)} 秒`;
+  const nNew = (by.new || []).length;
+  $("ovOnlyNew").disabled = !nNew; $("ovRegAll").disabled = !nNew;
+  $("ovRegAll").textContent = `把所有新檔（${nNew} 張）登記為已處理`;
+}
+function onlyNew() {
+  const ns = state.files.filter((f) => state.status[f.name].cls === "new").map((f) => itemNumber(f.name)).filter((n) => n !== null);
+  if (!ns.length) return;
+  $("rSome").checked = true; $("rFrom").disabled = $("rTo").disabled = false;
+  $("rFrom").value = Math.min(...ns); $("rTo").value = Math.max(...ns);
+  $("incDone").checked = false;
+}
+// 舊紀錄依大小判斷的檔，補記指紋（跟著其他會寫紀錄的動作一起寫）
+function backfillRows() {
+  const out = [];
+  for (const f of state.files) {
+    const s = state.status[f.name]; if (!s || !s.backfill) continue;
+    out.push(withHash([nowStr(), f.name, "補指紋", "", "", "", "", "", f.dims ? f.dims.join("x") : "", "", f.size, `舊紀錄依檔案大小比對，補記指紋（依據 ${s.ref}）`], "", f.hash));
+  }
+  return out;
+}
+async function register(sel) {
+  if (state.busy || !state.status) return;
+  const targets = state.files.filter((f) => state.status[f.name].cls === "new" && (!sel || (itemNumber(f.name) >= sel[0] && itemNumber(f.name) <= sel[1])));
+  if (!targets.length) { alert("範圍裡沒有新檔"); return; }
+  if (!confirm(`把 ${targets.length} 個新檔登記為已處理？\n（只記下目前的指紋，不會改動檔案；之後開啟時就會跳過）\n${targets.slice(0, 12).map((f) => shortName(f.name)).join("、")}${targets.length > 12 ? "…" : ""}`)) return;
+  state.busy = true;
+  try {
+    const rows = [];
+    for (const f of targets) {
+      const cur = await f.handle.getFile();
+      if (cur.size !== f.size || cur.lastModified !== f.mtime) throw new Error(`${f.name} 在比對後又被修改過，請重新選資料夾`);
+      rows.push(withHash([nowStr(), f.name, "登記", "", "", "", "", "", f.dims ? f.dims.join("x") : "", "", f.size, "登記為已處理（工具外處理）"], "", f.hash));
+    }
+    await appendLog(state.dir, [...backfillRows(), ...rows]);
+    $("progText").textContent = `已登記 ${rows.length} 個檔`;
+  } catch (e) { alert("登記失敗：" + e.message); }
+  state.busy = false;
+  await buildStatus();
+}
+
+// ---------- 合成 ----------
+// 合成片段：依點選順序，上下（v）或左右（h）
+function startPick(first) {
+  if (state.busy) return;
+  state.pick = { list: [], dir: state.pick ? state.pick.dir : "v" };
+  if (first) togglePick(first);
+  renderPick();
+}
+function cancelPick() { if (!state.pick) return; const l = state.pick.list; state.pick = null; for (const it of l) refreshPickMark(it); renderPick(); }
+function togglePick(it) {
+  const P = state.pick; if (!P) return;
+  if (it.kind === "stitch" || it.status !== "ready" || it.inStitch) { flashPick("合成卡片、無法讀取或已覆蓋的檔案不能再拿來合成"); return; }
+  const i = P.list.indexOf(it);
+  if (i >= 0) P.list.splice(i, 1);
+  else {
+    if (P.list.length && itemKey(P.list[0].name) !== itemKey(it.name)) { flashPick(`只能合成同一件的檔案（目前是 ${itemKey(P.list[0].name)}）`); return; }
+    P.list.push(it);
+  }
+  for (const x of state.items) refreshPickMark(x);
+  renderPick();
+}
+function flashPick(msg) { $("pickMsg").textContent = msg; setTimeout(() => { if ($("pickMsg").textContent === msg) $("pickMsg").textContent = ""; }, 3500); }
+function refreshPickMark(it) {
+  if (!it.el) return;
+  const n = state.pick ? state.pick.list.indexOf(it) : -1;
+  it.el.classList.toggle("picked", n >= 0);
+  const b = it.el.querySelector(".pickno"); if (b) b.textContent = n >= 0 ? String(n + 1) : "";
+}
+function renderPick() {
+  const P = state.pick;
+  $("pickBar").classList.toggle("hidden", !P);
+  document.body.classList.toggle("picking", !!P);
+  if (!P) return;
+  $("pickList").textContent = P.list.length ? P.list.map((it, i) => `${i + 1}. ${shortName(it.name)}`).join("　") : "（還沒選）";
+  $("pickV").classList.toggle("on", P.dir === "v"); $("pickH").classList.toggle("on", P.dir === "h");
+  $("pickGo").disabled = P.list.length < 2;
+  $("pickHint").textContent = P.dir === "v" ? "第一張在最上面，依序往下接" : "第一張在最左邊，依序往右接";
+}
+async function createStitch() {
+  const P = state.pick; if (!P || P.list.length < 2 || state.busy) return;
+  const pieces = P.list.slice(), dir = P.dir;
+  cancelPick();
+  const st = { kind: "stitch", name: pieces[0].name, pieces, dir, status: "pending", decision: null, notes: [], renumber: true, rot: 0, crop: true };
+  for (const p of pieces) { p.inStitch = st; p.decision = null; if (p.el) p.el.classList.add("absorbed"); }
+  const idx = Math.min(...pieces.map((p) => state.items.indexOf(p)));
+  state.items.splice(idx, 0, st);
+  await runStitch(st, []);
+  addCard(st, pieces[0].el);
+  st.el.focus(); st.el.scrollIntoView({ block: "nearest" });
+  updateBar(); renderTabs(); applyFilter();
+}
+async function runStitch(st, force) {
+  state.busy = true; $("progWrap").classList.remove("hidden");
+  $("progText").textContent = `合成分析中：${st.pieces.map((p) => shortName(p.name)).join(" ＋ ")}（每組約 5–15 秒）`;
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const data = [];
+    for (const p of st.pieces) {
+      const file = await p.handle.getFile();
+      p.bytes0 = file.size; p.mtime0 = file.lastModified;
+      const { canvas, tiff } = await decodeTiff(new Uint8Array(await file.arrayBuffer()));
+      const id = canvas.getContext("2d").getImageData(0, 0, tiff.width, tiff.height);
+      data.push({ rgba: id.data, w: tiff.width, h: tiff.height, tiff });
+      canvas.width = canvas.height = 0;
+    }
+    const plan = stitchPlan(data, st.dir, force);
+    st.st = { plan, adj: plan.seams.map(() => ({ dx: 0, dy: 0, da: 0 })), force: force.slice() };
+    const r = stitchRender(data, plan, st.st.adj);
+    const cv = canvasFromRGBA(r.rgba, r.w, r.h);
+    st.size = [r.w, r.h];
+    st.fmt = data.every((d) => d.tiff.kind === "jpeg") ? "JPEG" : "無壓縮/無損";
+    st.tiff0 = { kind: st.fmt === "JPEG" ? "jpeg" : "raw", spp: data[0].tiff.spp, dpiX: data[0].tiff.dpiX, dpiY: data[0].tiff.dpiY, icc: data[0].tiff.icc };
+    await analyzeCanvas(st, cv, r.w, r.h, STRIP_OPTS);
+    cv.width = cv.height = 0;
+    st.det.notes = [...plan.notes, ...st.det.notes];
+    if (plan.conf !== "high") st.det.conf = "check";
+    st.looksDone = false; st.crop = true; st.rot = 0; st.manual = false; st.status = "ready"; st.decision = null;
+    st.autoDet = JSON.parse(JSON.stringify(st.det));
+    st.renumberPlan = renumberPlan(st, state.allNames);
+  } catch (e) { st.status = "error"; st.error = "合成失敗：" + (e.message || String(e)); }
+  state.busy = false;
+  $("progText").textContent = st.status === "ready" ? `合成完成：${st.size[0]}×${st.size[1]}` : st.error;
+}
+function uncombine(st) {
+  if (state.busy) return;
+  const i = state.items.indexOf(st); if (i >= 0) state.items.splice(i, 1);
+  for (const p of st.pieces) { p.inStitch = null; if (p.el) p.el.classList.remove("absorbed"); }
+  if (st.el) st.el.remove();
+  updateBar(); renderTabs(); applyFilter();
+  if (st.pieces[0].el) st.pieces[0].el.focus();
+}
+async function reStitch(st, force) {
+  await runStitch(st, force);
+  const old = st.el; addCard(st, old); old.remove(); st.el.focus();
+  updateBar(); renderTabs(); applyFilter();
+}
+
+// 補號（schema 第四節）：同一件、頁序在合成片段後面的檔往前補；names = 資料夾裡目前所有 TIFF 檔名
+function renumberPlan(st, names) {
+  const info = st.pieces.map((p) => pageInfo(p.name));
+  if (info.some((x) => !x)) return { list: [], conflict: "檔名不是「件號_頁序」格式，不補號" };
+  // 合成檔本身（第一片的檔名）也算進來：例如先點 02 再點 01 時，合成檔 02 會補成 01
+  const key = info[0].key, removedNames = new Set(st.pieces.slice(1).map((p) => p.name));
+  const removed = info.slice(1).map((x) => x.p), minP = Math.min(...info.map((x) => x.p));
+  const later = names.filter((n) => !removedNames.has(n)).map((n) => ({ n, i: pageInfo(n) })).filter((x) => x.i && x.i.key === key && x.i.p > minP).sort((a, b) => a.i.p - b.i.p);
+  const list = [];
+  for (const { n, i } of later) {
+    const shift = removed.filter((r) => r < i.p).length; if (!shift) continue;
+    list.push([n, `${key}_${String(i.p - shift).padStart(i.digits, "0")}${i.ext}`]);
+  }
+  // 依序模擬，檢查目標檔名是否被佔用
+  const cur = new Set(names.filter((n) => !st.pieces.slice(1).some((p) => p.name === n)));
+  let conflict = "";
+  for (const [a, b] of list) { if (cur.has(b)) { conflict = `${b} 已存在`; break; } cur.delete(a); cur.add(b); }
+  return { list, conflict };
+}
+
+// ---------- 合成預覽（canvas 疊圖，手動調接縫時即時用；正式輸出用 stitchRender） ----------
+function dispMap(plan) { // 處理座標 → 合成圖顯示座標
+  const { x0, y0 } = plan.frame;
+  return plan.dir === "h" ? (X, Y) => [Y - y0, X - x0] : (X, Y) => [X - x0, Y - y0];
+}
+function stitchPreview(it, adj) {
+  const plan = it.st.plan, [DW, DH] = stFrameSize(plan), s = Math.min(1, PREVIEW_LONG / Math.max(DW, DH));
+  const c = document.createElement("canvas"); c.width = Math.round(DW * s); c.height = Math.round(DH * s);
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+  x.fillStyle = "rgb(20,20,20)"; x.fillRect(0, 0, c.width, c.height);
+  const eff = stEffective(plan, adj), D = dispMap(plan), { x0, y0, W, H } = plan.frame, xa = x0, xb = x0 + W;
+  it.pieces.forEach((p, k) => {
+    x.save();
+    const top = k === 0 ? null : eff.lines[k - 1], bot = k === it.pieces.length - 1 ? null : eff.lines[k];
+    const pts = [top ? [xa, top.s + top.m * xa] : [xa, y0], top ? [xb, top.s + top.m * xb] : [xb, y0], bot ? [xb, bot.s + bot.m * xb] : [xb, y0 + H], bot ? [xa, bot.s + bot.m * xa] : [xa, y0 + H]];
+    x.beginPath(); pts.forEach(([X, Y], i) => { const [u, v] = D(X, Y); i ? x.lineTo(u * s, v * s) : x.moveTo(u * s, v * s); }); x.closePath(); x.clip();
+    // 片段原圖座標 → 顯示座標
+    const M = eff.M[k], f = (u, v) => { const [X, Y] = plan.dir === "h" ? stApply(M, v, u) : stApply(M, u, v); const [a, b] = D(X, Y); return [a * s, b * s]; };
+    const o = f(0, 0), ex = f(1, 0), ey = f(0, 1), ps = p.pvScale;
+    x.setTransform((ex[0] - o[0]) / ps, (ex[1] - o[1]) / ps, (ey[0] - o[0]) / ps, (ey[1] - o[1]) / ps, o[0], o[1]);
+    x.drawImage(p.preview, 0, 0);
+    x.restore();
+  });
+  return { canvas: c, s };
+}
+// 在合成圖（顯示座標 × sc）上畫接縫線；angle = 拉正角度（編輯器用拉正後座標）
+function drawSeams(x, it, adj, sc, angle, sel = -1, lw = null) {
+  const plan = it.st.plan, eff = stEffective(plan, adj), D = dispMap(plan), { x0, W } = plan.frame;
+  const [W0, H0] = it.size, cx = W0 / 2, cy = H0 / 2, a = (-angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const desk = ([u, v]) => [cx + c * (u - cx) - s * (v - cy), cy + s * (u - cx) + c * (v - cy)];
+  eff.lines.forEach((L, j) => {
+    const p1 = desk(D(x0, L.s + L.m * x0)), p2 = desk(D(x0 + W, L.s + L.m * (x0 + W)));
+    x.save(); x.setLineDash([12 * (lw || 1), 8 * (lw || 1)]);
+    x.strokeStyle = j === sel ? "#ff3b30" : "#22d3ee"; x.lineWidth = (lw || Math.max(1.5, W0 * sc / 500)) * (j === sel ? 2 : 1);
+    x.beginPath(); x.moveTo(p1[0] * sc, p1[1] * sc); x.lineTo(p2[0] * sc, p2[1] * sc); x.stroke(); x.restore();
+  });
+}
+function seamText(sm, a, dir = "v") {
+  const ax = dir === "h" ? "x" : "y";
+  const man = a && (a.dx || a.dy || a.da) ? "手動／" : "";
+  const adjTxt = man ? `｜手動 ${a.dx ? `dx ${a.dx}` : ""}${a.dy ? ` dy ${a.dy}` : ""}${a.da ? ` 角度 ${a.da}` : ""}`.replace("｜手動 ", "｜手動 ") : "";
+  return sm.mode === "overlap"
+    ? `${man}重疊 ${sm.overlap}px｜吻合度 ${sm.score}｜唯一性 ${sm.unique}｜角度 ${sm.angle}｜接縫 ${ax}=${Math.round(sm.seamY)}${adjTxt}`
+    : `${man}對接｜接縫 ${ax}=${Math.round(sm.seamY)}${adjTxt}`;
+}
+
+// ---------- 卡片 ----------
+function confBadge(it) {
+  if (it.status === "error") return ['<span class="badge b-err">無法讀取</span>'];
+  const b = [];
+  if (it.kind === "stitch") b.push(`<span class="badge b-stitch">合成 ${it.pieces.length} 張・${it.dir === "v" ? "上下" : "左右"}</span>`);
+  if (it.looksDone) b.push('<span class="badge b-none">看起來已修過</span>');
+  else if (it.det.conf === "high") b.push('<span class="badge b-high">有把握</span>');
+  else b.push('<span class="badge b-check">需檢查</span>');
+  if (it.prevDone) b.push(`<span class="badge b-prev">${ST_LABEL[it.stCls] || "紀錄中已處理過"}</span>`);
+  return b;
+}
+function addCard(it, before = null) {
+  const el = document.createElement("div");
+  el.className = "item" + (it.kind === "stitch" ? " stitch" : ""); el.tabIndex = 0; it.el = el;
+  el.addEventListener("focus", () => { state.focus = visibleItems().indexOf(it); });
+  el.addEventListener("click", (e) => { if (state.pick) { e.stopPropagation(); e.preventDefault(); togglePick(it); } }, true);
+  const title = it.kind === "stitch" ? `${it.pieces.map((p) => shortName(p.name)).join(" ＋ ")} → ${it.name}` : it.name;
+  const place = (node) => { if (before && before.parentNode === $("grid")) $("grid").insertBefore(node, before); else $("grid").appendChild(node); };
+  if (it.status === "error") {
+    el.innerHTML = `<div class="ihead"><span class="iname">${title}</span>${confBadge(it).join(" ")}</div><div class="notes">${it.error}</div><div class="small">這個檔案不會被改動。</div>` +
+      (it.kind === "stitch" ? '<div class="ctrls"><button data-a="u">取消合成（U）</button></div>' : "");
+    el.querySelectorAll("button").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act(it, b.dataset.a); }));
+    place(el); return;
+  }
+  const stitchExtra = it.kind === "stitch" ? `
+    <div class="seams small">${it.st.plan.seams.map((sm, j) => `接縫 ${j + 1}：${seamText(sm, it.st.adj[j], it.dir)}`).join("<br>")}</div>
+    <label class="renum small"><input type="checkbox" data-a="renum" ${it.renumber ? "checked" : ""}> 後面的頁自動補號 <span class="rplan"></span></label>` : "";
+  el.innerHTML = `
+    <div class="ihead"><span class="iname"><span class="pickno"></span>${title}</span><span>${confBadge(it).join(" ")}</span></div>
+    <div class="meta">${it.size[0]}×${it.size[1]} · ${it.fmt}${it.det.angle ? ` · 歪斜 ${it.det.angle}°` : ""}</div>
+    <div class="pics">
+      <div class="pic" data-k="before"><span class="cap">${it.kind === "stitch" ? "合成（藍虛線＝接縫）" : "原圖"}</span><canvas></canvas></div>
+      <div class="pic" data-k="after"><span class="cap">處理後</span><canvas></canvas></div>
+    </div>
+    ${stitchExtra}
+    <div class="notes ${it.det.conf === "high" ? "info" : ""}">${it.det.notes.join("；")}</div>
+    <div class="ctrls">
+      <button data-a="l" title="A">⟲ 左轉</button>
+      <button data-a="r" title="D">⟳ 右轉</button>
+      <button data-a="f" title="S">180°</button>
+      <button data-a="c" class="crop" title="C">裁切黑邊</button>
+      <button data-a="e" class="edit" title="E">✎ 手動調整（E）</button>
+      ${it.kind === "stitch" ? '<button data-a="u" title="U">取消合成（U）</button>' : '<button data-a="m" title="M">合成（M）</button>'}
+      <span class="sp"></span>
+      <button data-a="ok" class="ok" title="Enter">✓ 確認</button>
+      <button data-a="rej" class="rej" title="X">✗ 退回</button>
+    </div>`;
+  el.querySelectorAll("button").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act(it, b.dataset.a); el.focus(); }));
+  const rn = el.querySelector('[data-a="renum"]'); if (rn) rn.addEventListener("change", () => { it.renumber = rn.checked; refreshCard(it); });
+  el.querySelectorAll(".pic").forEach((p) => p.addEventListener("click", () => openLightbox(it, p.dataset.k)));
+  place(el);
+  refreshCard(it);
+}
+function refreshCard(it) {
+  const el = it.el; if (!el || it.status === "error") return;
+  const [cb, ca] = el.querySelectorAll(".pic canvas");
+  drawBefore(cb, it.preview, it, it.pvScale);
+  const out = renderOut(it.preview, it.pvScale, it);
+  ca.width = out.width; ca.height = out.height; ca.getContext("2d").drawImage(out, 0, 0);
+  el.querySelector('[data-a="c"]').classList.toggle("on", !!it.crop);
+  el.querySelector('[data-a="c"]').disabled = it.det.status !== "ok";
+  el.querySelector('[data-a="c"]').textContent = it.crop ? "裁切：開" : "裁切：關";
+  el.querySelector('[data-a="ok"]').classList.toggle("on", it.decision === "ok");
+  el.querySelector('[data-a="rej"]').classList.toggle("on", it.decision === "reject");
+  el.classList.toggle("d-ok", it.decision === "ok"); el.classList.toggle("d-reject", it.decision === "reject");
+  el.classList.toggle("done", it.status === "done");
+  const rotTxt = it.rot % 4 ? ` · 旋轉 ${((it.rot % 4) + 4) % 4 * 90}°` : "";
+  el.querySelector(".meta").textContent = `${it.size[0]}×${it.size[1]} · ${it.fmt}${it.det.angle && it.crop ? ` · 拉正 ${it.det.angle}°` : ""}${rotTxt}` + (it.manual ? " · 已手動調整" : "") + (it.status === "done" ? " · 已覆蓋" : "");
+  el.querySelector('[data-a="e"]').classList.toggle("on", !!it.manual);
+  if (it.kind === "stitch") {
+    el.querySelector(".seams").innerHTML = it.st.plan.seams.map((sm, j) => `接縫 ${j + 1}：${seamText(sm, it.st.adj[j], it.dir)}`).join("<br>");
+    const rp = it.renumberPlan, t = el.querySelector(".rplan");
+    t.textContent = !rp || !rp.list.length ? "（後面沒有要改名的頁）" : rp.conflict ? `（無法補號：${rp.conflict}）` : `（${rp.list.map(([a, b]) => `${shortName(a)}→${shortName(b)}`).join("、")}）`;
+    if (!it.renumber && rp && rp.list.length) t.textContent += "　不補號會留下缺號";
+  }
+  refreshPickMark(it);
+}
+function act(it, a) {
+  if (state.busy) return;
+  if (a === "u" && it.kind === "stitch") { uncombine(it); return; }
+  if (it.status !== "ready") return;
+  if (a === "m") { if (it.kind !== "stitch") { if (!state.pick) startPick(it); else togglePick(it); } return; }
+  if (a === "l") it.rot = (it.rot + 3) % 4;
+  else if (a === "r") it.rot = (it.rot + 1) % 4;
+  else if (a === "f") it.rot = (it.rot + 2) % 4;
+  else if (a === "c") { if (it.det.status === "ok") it.crop = !it.crop; }
+  else if (a === "e") { openEditor(it); return; }
+  else if (a === "ok") it.decision = it.decision === "ok" ? null : "ok";
+  else if (a === "rej") it.decision = it.decision === "reject" ? null : "reject";
+  if (["l", "r", "f", "c"].includes(a) && it.decision === "ok") it.decision = null; // 改過就要重新確認
+  refreshCard(it); updateBar(); renderTabs();
+}
+
+// ---------- 篩選 ----------
+const FILTERS = [
+  ["all", "全部", () => true],
+  ["check", "需檢查", (it) => it.status === "ready" && !it.looksDone && it.det.conf !== "high"],
+  ["high", "有把握", (it) => it.status === "ready" && !it.looksDone && it.det.conf === "high"],
+  ["none", "看起來已修過", (it) => it.status === "ready" && it.looksDone],
+  ["stitch", "合成", (it) => it.kind === "stitch"],
+  ["undecided", "還沒決定", (it) => it.status === "ready" && needsWork(it) && !it.decision],
+  ["error", "無法讀取", (it) => it.status === "error"],
+];
+function visibleItems() { const f = FILTERS.find((x) => x[0] === state.filter)[2]; return state.items.filter((it) => it.el && active(it) && f(it)); }
+function renderTabs() {
+  $("tabs").innerHTML = "";
+  for (const [k, label, f] of FILTERS) {
+    const n = state.items.filter((it) => it.el && active(it) && f(it)).length;
+    if ((k === "error" || k === "stitch") && !n) continue;
+    const b = document.createElement("button"); b.textContent = `${label} ${n}`; b.className = state.filter === k ? "on" : "";
+    b.onclick = () => { state.filter = k; renderTabs(); applyFilter(); };
+    $("tabs").appendChild(b);
+  }
+}
+function applyFilter() { const vis = new Set(visibleItems()); for (const it of state.items) if (it.el) it.el.classList.toggle("hidden", !vis.has(it)); }
+
+function updateBar() {
+  const ready = state.items.filter((it) => it.status === "ready" && active(it));
+  const ok = ready.filter((it) => it.decision === "ok" && needsWork(it));
+  const rej = ready.filter((it) => it.decision === "reject").length;
+  const und = ready.filter((it) => needsWork(it) && !it.decision).length;
+  $("cnt").textContent = `已確認 ${ok.length} 張`;
+  $("cnt2").textContent = `退回 ${rej} · 還沒決定 ${und}`;
+  $("commit").disabled = (!ok.length && !rej) || state.busy;
+  $("commit").textContent = ok.length ? `覆蓋已確認的 ${ok.length} 個檔案` : rej ? "只記錄退回的檔案" : "覆蓋已確認的檔案";
+}
+
+// ---------- 放大檢查 ----------
+function openLightbox(it, k) {
+  const cv = $("lbCanvas");
+  if (k === "before") drawBefore(cv, it.preview, it, it.pvScale);
+  else { const out = renderOut(it.preview, it.pvScale, it); cv.width = out.width; cv.height = out.height; cv.getContext("2d").drawImage(out, 0, 0); }
+  $("lbCap").textContent = `${it.name} · ${k === "before" ? (it.kind === "stitch" ? "合成" : "原圖") : "處理後"}（點一下或按 Esc 關閉）`;
+  $("lightbox").classList.remove("hidden");
+}
+$("lightbox").onclick = () => $("lightbox").classList.add("hidden");
+
+
+// ---------- 手動調整 ----------
+// 主畫面：拉正後的整張預覽＋可拖曳的裁切框（滾輪縮放、空白鍵或中鍵拖曳平移、0 回到整張）；右側：四條邊中段的原尺寸放大鏡。
+// 座標一律用「原圖尺寸、拉正後」的座標（跟 det.box 相同）。合成卡片另可選接縫（5–9）移動、旋轉後面的片段。
+let ed = null;
+const SIDE_KEYS = ["left", "top", "right", "bottom"];
+function manualNote(it) {
+  if (!it.manual) return "";
+  const a0 = it.autoDet, b0 = a0.box, b1 = it.det.box;
+  const d = { 左: b1[0] - b0[0], 上: b1[1] - b0[1], 右: b0[2] - b1[2], 下: b0[3] - b1[3] };
+  const sides = Object.entries(d).map(([k, v]) => `${k}${v >= 0 ? "+" : ""}${v}`).join(" ");
+  const ang = Math.round((it.det.angle - (a0.angle || 0)) * 100) / 100;
+  const boxSame = Object.values(d).every((v) => v === 0) && !ang;
+  let t = boxSame ? "手動調整" : `手動調整（相對自動結果，正值=多切）：${sides}px；角度 ${a0.angle || 0}°→${it.det.angle}°${ang ? `（${ang > 0 ? "+" : ""}${ang}°）` : ""}`;
+  if (it.kind === "stitch") it.st.adj.forEach((a, j) => { if (a.dx || a.dy || a.da) t += `；接縫 ${j + 1} 手動移動（顯示座標）：${dispAdj(it, a).map((v, i) => `${["左右", "上下", "角度"][i]} ${v}`).join(" ")}`; });
+  return t;
+}
+// 處理座標的調整 ↔ 畫面上的方向（左右接時處理座標是轉置的）
+function dispAdj(it, a) { return it.dir === "h" ? [a.dy || 0, a.dx || 0, -(a.da || 0)] : [a.dx || 0, a.dy || 0, a.da || 0]; }
+async function openEditor(it) {
+  if (state.busy || it.status !== "ready") return;
+  const [W0, H0] = it.size;
+  const base = it.crop && it.det.status === "ok" ? it.det : { box: [0, 0, W0, H0], angle: 0, bg: it.det.bg };
+  ed = { it, W0, H0, box: base.box.slice(), angle: base.angle || 0, bg: (it.det && it.det.bg) || 20, sel: null, drag: null, full: null,
+    view: { z: 1, vx: W0 / 2, vy: H0 / 2 }, pan: null, space: false, seamSel: -1, pv: it.preview, pvScale: it.pvScale,
+    adj: it.kind === "stitch" ? it.st.adj.map((a) => ({ ...a })) : null, pieceData: null, fullStale: false, rebuildTimer: 0 };
+  $("edName").textContent = it.kind === "stitch" ? `${it.pieces.map((p) => shortName(p.name)).join(" ＋ ")}（合成）` : it.name;
+  $("editor").classList.remove("hidden");
+  $("edSeamBox").classList.toggle("hidden", it.kind !== "stitch");
+  $("edHelpStitch").classList.toggle("hidden", it.kind !== "stitch");
+  if (it.kind === "stitch") renderSeamBar();
+  $("edHint").textContent = "載入原尺寸影像中…";
+  drawEditor();
+  try {
+    if (it.kind === "stitch") {
+      const data = [];
+      for (const p of it.pieces) {
+        const { canvas, tiff } = await decodeTiff(new Uint8Array(await (await p.handle.getFile()).arrayBuffer()));
+        data.push({ rgba: canvas.getContext("2d").getImageData(0, 0, tiff.width, tiff.height).data, w: tiff.width, h: tiff.height });
+        canvas.width = canvas.height = 0;
+      }
+      if (!ed || ed.it !== it) return;
+      ed.pieceData = data;
+      await rebuildFull();
+    } else {
+      const file = await it.handle.getFile();
+      const { canvas } = await decodeTiff(new Uint8Array(await file.arrayBuffer()));
+      if (ed && ed.it === it) { ed.full = canvas; $("edHint").textContent = ""; drawEditor(); } else canvas.width = 0;
+    }
+  } catch (e) { if (ed) $("edHint").textContent = "原尺寸影像載入失敗：" + e.message; }
+}
+async function rebuildFull() {
+  if (!ed || !ed.pieceData) return;
+  const it = ed.it, adj = ed.adj.map((a) => ({ ...a }));
+  $("edHint").textContent = "更新原尺寸影像中…";
+  await new Promise((r) => setTimeout(r, 20));
+  if (!ed || ed.it !== it) return;
+  const r = stitchRender(ed.pieceData, it.st.plan, adj);
+  if (!ed || ed.it !== it) return;
+  if (ed.full) ed.full.width = ed.full.height = 0;
+  ed.full = canvasFromRGBA(r.rgba, r.w, r.h);
+  ed.fullStale = JSON.stringify(adj) !== JSON.stringify(ed.adj);
+  $("edHint").textContent = ed.fullStale ? "更新原尺寸影像中…" : "";
+  drawEditor();
+  if (ed.fullStale) scheduleRebuild();
+}
+function scheduleRebuild() { clearTimeout(ed.rebuildTimer); ed.fullStale = true; ed.rebuildTimer = setTimeout(rebuildFull, 700); }
+function closeEditor() {
+  if (!ed) return;
+  clearTimeout(ed.rebuildTimer);
+  if (ed.full) ed.full.width = ed.full.height = 0;
+  ed = null; $("editor").classList.add("hidden");
+}
+function drawDeskewed(ctx, src, srcScale, angle, W0, H0) {
+  // 在目前的 ctx 座標（原圖座標 × srcScale）畫出拉正後的影像
+  const cx = (W0 * srcScale) / 2, cy = (H0 * srcScale) / 2;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate((-angle * Math.PI) / 180); ctx.translate(-cx, -cy);
+  ctx.drawImage(src, 0, 0, W0 * srcScale, H0 * srcScale); ctx.restore();
+}
+// 主畫面的縮放：畫面 px = 原圖座標 × s + (ox, oy)
+function edView() {
+  const cv = $("edCanvas"), fit = Math.min(cv.width / ed.W0, cv.height / ed.H0) * 0.98, s = fit * ed.view.z;
+  return { s, fit, ox: cv.width / 2 - ed.view.vx * s, oy: cv.height / 2 - ed.view.vy * s };
+}
+function edClampView() {
+  const v = ed.view; if (v.z <= 1.0001) { v.z = 1; v.vx = ed.W0 / 2; v.vy = ed.H0 / 2; return; }
+  v.vx = Math.max(0, Math.min(ed.W0, v.vx)); v.vy = Math.max(0, Math.min(ed.H0, v.vy));
+}
+function edZoomAt(px, py, factor) { // px, py：畫布座標
+  const before = edView(), ox = (px - before.ox) / before.s, oy = (py - before.oy) / before.s;
+  ed.view.z = Math.max(1, Math.min(60, ed.view.z * factor));
+  const after = edView();
+  ed.view.vx = ox - (px - $("edCanvas").width / 2) / after.s; ed.view.vy = oy - (py - $("edCanvas").height / 2) / after.s;
+  edClampView(); drawEditor();
+}
+function drawEditor() {
+  if (!ed) return;
+  const { it, W0, H0, box, angle } = ed;
+  const cv = $("edCanvas"), wrap = cv.parentElement, dpr = window.devicePixelRatio || 1;
+  const cw = Math.max(50, Math.round(wrap.clientWidth * dpr)), ch = Math.max(50, Math.round(wrap.clientHeight * dpr));
+  if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
+  const x = cv.getContext("2d"); x.imageSmoothingQuality = "high";
+  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#000"; x.fillRect(0, 0, cw, ch);
+  const v = edView();
+  x.setTransform(v.s, 0, 0, v.s, v.ox, v.oy);
+  x.fillStyle = `rgb(${ed.bg},${ed.bg},${ed.bg})`; x.fillRect(0, 0, W0, H0);
+  // 放大到預覽解析度不夠時，改用原尺寸影像（合成時接縫還在更新就先用預覽）
+  const useFull = ed.full && !ed.fullStale && v.s > ed.pvScale * 1.2;
+  drawDeskewed(x, useFull ? ed.full : ed.pv, 1, angle, W0, H0);
+  const [b0, b1, b2, b3] = box, big = 4 * Math.max(W0, H0);
+  x.fillStyle = "rgba(0,0,0,0.45)";
+  x.fillRect(-big, -big, 3 * big, b1 + big); x.fillRect(-big, b3, 3 * big, big);
+  x.fillRect(-big, b1, b0 + big, b3 - b1); x.fillRect(b2, b1, big, b3 - b1);
+  const lw = (Math.max(2, cw / 400)) / v.s;
+  if (it.kind === "stitch") drawSeams(x, it, ed.adj, 1, angle, ed.seamSel, lw);
+  for (const [s, x0, y0, x1, y1] of [["left", b0, b1, b0, b3], ["top", b0, b1, b2, b1], ["right", b2, b1, b2, b3], ["bottom", b0, b3, b2, b3]]) {
+    x.strokeStyle = ed.sel === s ? "#ff3b30" : "#1fd65a"; x.lineWidth = ed.sel === s ? lw * 2 : lw;
+    x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
+  }
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  $("edZoom").textContent = `${Math.round(ed.view.z * 100)}%`;
+  $("edAngle").textContent = `${Math.round(angle * 100) / 100}°`;
+  const a0 = it.autoDet && it.autoDet.status === "ok" ? it.autoDet : { box: [0, 0, W0, H0], angle: 0 };
+  const dd = [box[0] - a0.box[0], box[1] - a0.box[1], a0.box[2] - box[2], a0.box[3] - box[3]];
+  $("edInfo").textContent = `成品 ${Math.round(box[2] - box[0])}×${Math.round(box[3] - box[1])}　相對自動結果：左 ${dd[0] >= 0 ? "+" : ""}${Math.round(dd[0])}、上 ${dd[1] >= 0 ? "+" : ""}${Math.round(dd[1])}、右 ${dd[2] >= 0 ? "+" : ""}${Math.round(dd[2])}、下 ${dd[3] >= 0 ? "+" : ""}${Math.round(dd[3])} px（正值＝多切）`;
+  if (it.kind === "stitch") renderSeamBar();
+  drawLoupes();
+}
+function drawLoupes() {
+  const { W0, H0, box, angle } = ed;
+  const full = ed.fullStale ? null : ed.full;
+  const src = full || ed.pv, sc = full ? 1 : ed.pvScale;
+  const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+  const spots = { top: [cx, box[1]], bottom: [cx, box[3]], left: [box[0], cy], right: [box[2], cy] };
+  for (const s of SIDE_KEYS) {
+    const cv = $("edL_" + s), w = cv.width, h = cv.height, x = cv.getContext("2d");
+    const [px, py] = spots[s];
+    x.fillStyle = `rgb(${ed.bg},${ed.bg},${ed.bg})`; x.fillRect(0, 0, w, h);
+    x.save(); x.translate(w / 2, h / 2); x.translate(-px * sc, -py * sc);  // 1 原圖 px = 1 螢幕 px（原尺寸載入後）
+    if (!full) { x.translate(px * sc, py * sc); x.scale(1 / sc, 1 / sc); x.translate(-px * sc, -py * sc); }
+    drawDeskewed(x, src, sc, angle, W0, H0); x.restore();
+    // 框外變暗＋邊線
+    x.fillStyle = "rgba(0,0,0,0.45)";
+    if (s === "top") x.fillRect(0, 0, w, h / 2); if (s === "bottom") x.fillRect(0, h / 2, w, h / 2);
+    if (s === "left") x.fillRect(0, 0, w / 2, h); if (s === "right") x.fillRect(w / 2, 0, w / 2, h);
+    x.strokeStyle = ed.sel === s ? "#ff3b30" : "#1fd65a"; x.lineWidth = 1.5; x.beginPath();
+    if (s === "top" || s === "bottom") { x.moveTo(0, h / 2); x.lineTo(w, h / 2); } else { x.moveTo(w / 2, 0); x.lineTo(w / 2, h); }
+    x.stroke();
+    cv.parentElement.classList.toggle("sel", ed.sel === s);
+  }
+}
+function edCanvasXY(e) { const cv = $("edCanvas"), r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)]; }
+function edPoint(e) {
+  const [cx, cy] = edCanvasXY(e), v = edView(), dpr = $("edCanvas").width / $("edCanvas").getBoundingClientRect().width;
+  return [(cx - v.ox) / v.s, (cy - v.oy) / v.s, (12 * dpr) / v.s];
+}
+function nearestSide(px, py, tol) {
+  const [b0, b1, b2, b3] = ed.box; let best = null, bd = tol;
+  const cand = [["left", Math.abs(px - b0), py >= b1 - tol && py <= b3 + tol], ["right", Math.abs(px - b2), py >= b1 - tol && py <= b3 + tol],
+    ["top", Math.abs(py - b1), px >= b0 - tol && px <= b2 + tol], ["bottom", Math.abs(py - b3), px >= b0 - tol && px <= b2 + tol]];
+  for (const [s, d, inRange] of cand) if (inRange && d <= bd) { bd = d; best = s; }
+  return best;
+}
+function setSide(s, v) {
+  const b = ed.box, minSz = 50;
+  if (s === "left") b[0] = Math.max(0, Math.min(v, b[2] - minSz));
+  if (s === "right") b[2] = Math.min(ed.W0, Math.max(v, b[0] + minSz));
+  if (s === "top") b[1] = Math.max(0, Math.min(v, b[3] - minSz));
+  if (s === "bottom") b[3] = Math.min(ed.H0, Math.max(v, b[1] + minSz));
+}
+$("edCanvas").addEventListener("mousedown", (e) => {
+  if (!ed) return;
+  if (e.button === 1 || (e.button === 0 && ed.space)) { // 平移
+    const [cx, cy] = edCanvasXY(e); ed.pan = { cx, cy, vx: ed.view.vx, vy: ed.view.vy }; $("edCanvas").style.cursor = "grabbing"; e.preventDefault(); return;
+  }
+  if (e.button !== 0) return;
+  const [px, py, tol] = edPoint(e);
+  const s = nearestSide(px, py, tol); ed.sel = s; ed.drag = s; if (s) ed.seamSel = -1; drawEditor(); e.preventDefault();
+});
+$("edCanvas").addEventListener("wheel", (e) => {
+  if (!ed) return; e.preventDefault();
+  const [cx, cy] = edCanvasXY(e), dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  edZoomAt(cx, cy, Math.exp(-dy * 0.0015));
+}, { passive: false });
+$("edCanvas").addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+window.addEventListener("mousemove", (e) => {
+  if (!ed) return;
+  if (ed.pan) { const [cx, cy] = edCanvasXY(e), s = edView().s; ed.view.vx = ed.pan.vx - (cx - ed.pan.cx) / s; ed.view.vy = ed.pan.vy - (cy - ed.pan.cy) / s; edClampView(); drawEditor(); return; }
+  const [px, py, tol] = edPoint(e);
+  if (ed.drag) { setSide(ed.drag, Math.round(ed.drag === "left" || ed.drag === "right" ? px : py)); drawEditor(); return; }
+  if (ed.space) { $("edCanvas").style.cursor = "grab"; return; }
+  const s = nearestSide(px, py, tol);
+  $("edCanvas").style.cursor = s === "left" || s === "right" ? "ew-resize" : s ? "ns-resize" : "default";
+});
+window.addEventListener("mouseup", () => { if (ed) { ed.drag = null; if (ed.pan) { ed.pan = null; $("edCanvas").style.cursor = ed.space ? "grab" : "default"; } } });
+window.addEventListener("resize", () => { if (ed) drawEditor(); });
+for (const s of SIDE_KEYS) $("edL_" + s).parentElement.addEventListener("click", () => { if (ed) { ed.sel = s; ed.seamSel = -1; drawEditor(); } });
+function edRotate(d) { ed.angle = Math.round((ed.angle + d) * 100) / 100; if (Math.abs(ed.angle) > 10) ed.angle = Math.sign(ed.angle) * 10; drawEditor(); }
+function edResetView() { ed.view = { z: 1, vx: ed.W0 / 2, vy: ed.H0 / 2 }; drawEditor(); }
+// 接縫：移動／旋轉第 j+1 片以及之後所有片（畫面方向 → 處理座標）
+function edSeamMove(ddx, ddy, dda) {
+  const it = ed.it, a = ed.adj[ed.seamSel];
+  if (it.dir === "h") { a.dy = (a.dy || 0) + ddx; a.dx = (a.dx || 0) + ddy; a.da = Math.round(((a.da || 0) - dda) * 1000) / 1000; }
+  else { a.dx = (a.dx || 0) + ddx; a.dy = (a.dy || 0) + ddy; a.da = Math.round(((a.da || 0) + dda) * 1000) / 1000; }
+  refreshEdPreview(); scheduleRebuild(); drawEditor();
+}
+function refreshEdPreview() { const p = stitchPreview(ed.it, ed.adj); ed.pv = p.canvas; ed.pvScale = p.s; }
+function renderSeamBar() {
+  const it = ed.it, box = $("edSeams");
+  const html = it.st.plan.seams.map((sm, j) => {
+    const [dx, dy, da] = dispAdj(it, ed.adj[j]), man = dx || dy || da;
+    return `<button data-j="${j}" class="${ed.seamSel === j ? "on" : ""}" title="${5 + j <= 9 ? 5 + j : ""}">接縫 ${j + 1}（${5 + j <= 9 ? 5 + j : "—"}）${sm.mode === "overlap" ? "重疊" : "對接"}${man ? `・左右 ${dx} 上下 ${dy} 角度 ${da}` : ""}</button>`;
+  }).join("");
+  if (box.dataset.html !== html) {
+    box.innerHTML = html; box.dataset.html = html;
+    box.querySelectorAll("button").forEach((b) => b.onclick = () => { ed.seamSel = +b.dataset.j; ed.sel = null; drawEditor(); });
+  }
+  const j = ed.seamSel, sw = $("edSeamMode");
+  sw.disabled = j < 0;
+  sw.textContent = j < 0 ? "先選一條接縫" : `接縫 ${j + 1} 改用${it.st.plan.seams[j].mode === "overlap" ? "對接" : "重疊"}重算`;
+}
+async function edSwitchMode() {
+  if (!ed || ed.seamSel < 0) return;
+  const it = ed.it, j = ed.seamSel, force = it.st.plan.seams.map((sm, k) => it.st.force[k] || null);
+  force[j] = it.st.plan.seams[j].mode === "overlap" ? "butt" : "overlap";
+  if (!confirm(`接縫 ${j + 1} 改用${force[j] === "butt" ? "紙緣對接" : "重疊比對"}重新合成？目前這張的手動調整會清掉。`)) return;
+  closeEditor();
+  await reStitch(it, force);
+  if (it.status === "ready") openEditor(it);
+}
+function edReset() {
+  const it = ed.it, a0 = it.autoDet && it.autoDet.status === "ok" ? it.autoDet : { box: [0, 0, ed.W0, ed.H0], angle: 0 };
+  ed.box = a0.box.slice(); ed.angle = a0.angle || 0;
+  if (it.kind === "stitch" && ed.adj.some((a) => a.dx || a.dy || a.da)) { ed.adj = ed.adj.map(() => ({ dx: 0, dy: 0, da: 0 })); refreshEdPreview(); scheduleRebuild(); }
+  drawEditor();
+}
+async function edApply() {
+  const it = ed.it, a0 = it.autoDet;
+  const box = ed.box.map((v) => Math.round(v));
+  let same = a0 && a0.status === "ok" && box.every((v, i) => v === a0.box[i]) && Math.abs(ed.angle - (a0.angle || 0)) < 1e-6;
+  if (it.kind === "stitch") {
+    const moved = ed.adj.some((a) => a.dx || a.dy || a.da);
+    if (moved) same = false;
+    if (JSON.stringify(ed.adj) !== JSON.stringify(it.st.adj)) {
+      it.st.adj = ed.adj.map((a) => ({ ...a }));
+      const p = stitchPreview(it, it.st.adj); it.preview = await createImageBitmap(p.canvas); it.pvScale = p.s;
+    }
+  }
+  it.det = { ...it.det, status: "ok", box, angle: ed.angle };
+  it.crop = true;
+  it.manual = !same;
+  it.decision = "ok";
+  closeEditor(); refreshCard(it); updateBar(); renderTabs();
+  if (it.el) it.el.focus();
+}
+$("edRotL").onclick = () => edRotate(0.1); $("edRotR").onclick = () => edRotate(-0.1);
+$("edReset").onclick = edReset; $("edCancel").onclick = closeEditor; $("edApply").onclick = edApply;
+$("edZoomIn").onclick = () => { const c = $("edCanvas"); edZoomAt(c.width / 2, c.height / 2, 1.5); };
+$("edZoomOut").onclick = () => { const c = $("edCanvas"); edZoomAt(c.width / 2, c.height / 2, 1 / 1.5); };
+$("edZoomFit").onclick = () => edResetView();
+$("edSeamMode").onclick = edSwitchMode;
+document.addEventListener("keydown", (e) => {
+  if (!ed) return;
+  e.stopImmediatePropagation(); // 編輯中不讓卡片快捷鍵（Enter=確認等）再觸發
+  const k = e.key, step = e.shiftKey ? 10 : 2;
+  if (k === " ") { if (!ed.space) { ed.space = true; $("edCanvas").style.cursor = "grab"; } e.preventDefault(); return; }
+  if (k === "Escape") { closeEditor(); e.preventDefault(); return; }
+  if (k === "Enter") { edApply(); e.preventDefault(); return; }
+  if (k === "0") { edResetView(); e.preventDefault(); return; }
+  if (k === "=" || k === "+") { const c = $("edCanvas"); edZoomAt(c.width / 2, c.height / 2, 1.5); e.preventDefault(); return; }
+  if (k === "-" || k === "_") { const c = $("edCanvas"); edZoomAt(c.width / 2, c.height / 2, 1 / 1.5); e.preventDefault(); return; }
+  if (k === "1" || k === "2" || k === "3" || k === "4") { ed.sel = SIDE_KEYS[+k - 1]; ed.seamSel = -1; drawEditor(); e.preventDefault(); return; }
+  if (ed.it.kind === "stitch" && /^[5-9]$/.test(k) && +k - 5 < ed.adj.length) { ed.seamSel = +k - 5; ed.sel = null; drawEditor(); e.preventDefault(); return; }
+  if (ed.seamSel >= 0 && !ed.sel) { // 接縫選取中：方向鍵移動、[ ] 旋轉後面的片段
+    if (k === "[") { edSeamMove(0, 0, e.shiftKey ? 0.25 : 0.05); e.preventDefault(); return; }
+    if (k === "]") { edSeamMove(0, 0, e.shiftKey ? -0.25 : -0.05); e.preventDefault(); return; }
+    const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[k];
+    if (mv) { edSeamMove(mv[0], mv[1], 0); e.preventDefault(); }
+    return;
+  }
+  if (k === "[") { edRotate(e.shiftKey ? 0.5 : 0.1); e.preventDefault(); return; }
+  if (k === "]") { edRotate(e.shiftKey ? -0.5 : -0.1); e.preventDefault(); return; }
+  if (!ed.sel || !k.startsWith("Arrow")) return;
+  const s = ed.sel, b = ed.box;
+  const v = { left: b[0], top: b[1], right: b[2], bottom: b[3] }[s];
+  const dir = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[k];
+  const horiz = s === "left" || s === "right";
+  if (horiz !== (k === "ArrowLeft" || k === "ArrowRight")) return;
+  setSide(s, v + dir * step); drawEditor(); e.preventDefault();
+});
+document.addEventListener("keyup", (e) => { if (ed && e.key === " ") { ed.space = false; if (!ed.pan) $("edCanvas").style.cursor = "default"; } });
+
+// ---------- 快捷鍵 ----------
+document.addEventListener("keydown", (e) => {
+  if (ed) return; // 手動調整視窗有自己的快捷鍵
+  if (e.key === "Escape") { if (state.pick) { cancelPick(); return; } $("lightbox").classList.add("hidden"); return; }
+  if (e.target.tagName === "INPUT") return;
+  if (state.pick && e.key === "Enter") { createStitch(); e.preventDefault(); return; }
+  const vis = visibleItems(); if (!vis.length) return;
+  const it = vis[state.focus] || null;
+  const key = e.key.toLowerCase();
+  const go = (d) => { const i = Math.min(vis.length - 1, Math.max(0, (state.focus < 0 ? -1 : state.focus) + d)); vis[i].el.focus(); vis[i].el.scrollIntoView({ block: "nearest" }); };
+  if (key === "arrowright") { go(1); e.preventDefault(); return; }
+  if (key === "arrowleft") { go(-1); e.preventDefault(); return; }
+  if (!it || document.activeElement !== it.el) return;
+  if (state.pick) { if (key === "m" || key === " ") { togglePick(it); e.preventDefault(); } return; } // 合成選取中只接受 M／空白鍵加入
+  const map = { a: "l", d: "r", s: "f", c: "c", e: "e", enter: "ok", x: "rej", m: "m", u: "u" };
+  if (key === "z") { openLightbox(it, "after"); e.preventDefault(); return; }
+  if (map[key]) { act(it, map[key]); e.preventDefault(); if (key === "enter" || key === "x") go(1); }
+});
+
+// ---------- 覆蓋 ----------
+const nowStr = () => new Date().toLocaleString("sv-SE").replace("T", " ");
+async function freeName(dir, base, ext) {
+  for (let i = 1; i < 1000; i++) {
+    const n = i === 1 ? `${base}${ext}` : `${base}_${i}${ext}`;
+    try { await dir.getFileHandle(n); } catch { return n; }
+  }
+  throw new Error("找不到可用的備份檔名");
+}
+async function writeVerified(dir, name, bytes) {
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable(); await w.write(bytes); await w.close();
+  if ((await fh.getFile()).size !== bytes.length) throw new Error(`${name} 寫入後大小不符`);
+  return fh;
+}
+async function renameFile(oldName, newName) {
+  try { await state.dir.getFileHandle(newName); throw new Error(`${newName} 已存在`); } catch (e) { if (e.message.endsWith("已存在")) throw e; }
+  const fh = await state.dir.getFileHandle(oldName);
+  const bytes = new Uint8Array(await (await fh.getFile()).arrayBuffer());
+  const nh = await writeVerified(state.dir, newName, bytes);
+  await state.dir.removeEntry(oldName);
+  nh.__hash = await sha16(bytes);
+  return nh;
+}
+async function commitStitch(st, logRows, results) {
+  st.name = st.pieces[0].name; // 前一組合成補號時，第一片可能已經改名
+  // 1. 讀片段原檔，確認分析後沒被改過
+  const data = [], raw = [], hIn = [];
+  for (const p of st.pieces) {
+    const file = await p.handle.getFile();
+    if (file.lastModified !== p.mtime0 || file.size !== p.bytes0) throw new Error(`${p.name} 在分析後又被修改過，為了安全沒有合成；請重新分析`);
+    const buf = new Uint8Array(await file.arrayBuffer()); raw.push(buf); hIn.push(await sha16(buf));
+    const { canvas, tiff } = await decodeTiff(buf);
+    data.push({ rgba: canvas.getContext("2d").getImageData(0, 0, tiff.width, tiff.height).data, w: tiff.width, h: tiff.height });
+    canvas.width = canvas.height = 0;
+  }
+  // 2. 依計畫合成原尺寸 → 拉正、裁切、轉向 → 編碼
+  const r = stitchRender(data, st.st.plan, st.st.adj);
+  const cv = canvasFromRGBA(r.rgba, r.w, r.h);
+  const out = renderOut(cv, 1, st); cv.width = cv.height = 0;
+  const px = out.getContext("2d").getImageData(0, 0, out.width, out.height).data;
+  const dpi = [st.tiff0.dpiX || 300, st.tiff0.dpiY || 300];
+  const rr = ((st.rot % 4) + 4) % 4; if (rr % 2) dpi.reverse();
+  const bytes = await encodeTiff(px, out.width, out.height, { jpeg: st.tiff0.kind === "jpeg", quality: 90, gray: st.tiff0.spp === 1, dpi, icc: st.tiff0.icc });
+  const chk = parseTiff(bytes);
+  if (chk.width !== out.width || chk.height !== out.height) throw new Error("輸出檢查失敗，沒有合成");
+  out.width = 0;
+  // 3. 每一片都先備份到 _to_delete（確認寫入成功才動原檔）
+  const del = await state.dir.getDirectoryHandle("_to_delete", { create: true }), backups = [];
+  for (let i = 0; i < st.pieces.length; i++) {
+    const nm = await freeName(del, st.pieces[i].name.replace(/\.tiff?$/i, "") + "_合成前", ".tif");
+    await writeVerified(del, nm, raw[i]); backups.push(nm);
+  }
+  // 4. 合成檔寫回第一片的檔名；5. 其餘片段移除（備份已在 _to_delete）
+  const w = await st.pieces[0].handle.createWritable(); await w.write(bytes); await w.close();
+  for (const p of st.pieces.slice(1)) { await state.dir.removeEntry(p.name); p.status = "merged"; }
+  st.status = "done"; st.pieces[0].status = "done";
+  const plan = st.st.plan;
+  const judge = (st.manual ? "手動調整／" : "") + (st.det.conf === "high" ? "有把握" : "需檢查");
+  const hOut = await sha16(bytes);
+  logRows.push(withHash([nowStr(), st.name, "合成", judge, st.crop ? st.det.angle : 0, st.crop && st.det.status === "ok" ? st.det.box.join(" ") : "不裁切", rr * 90,
+    data.map((d) => `${d.w}x${d.h}`).join("+"), `${chk.width}x${chk.height}`, st.pieces.map((p) => p.bytes0).join("+"), bytes.length,
+    [manualNote(st), ...st.det.notes, `備份：_to_delete\\${backups.join("、")}`].filter(Boolean).join("；"),
+    st.pieces.map((p) => p.name).join("|"), st.dir === "v" ? "上下" : "左右", plan.seams.map((sm, j) => seamText(sm, st.st.adj[j], st.dir)).join("|"), ""], hIn.join("|"), hOut));
+  results.push([st.name, "已合成", `${st.pieces.map((p) => shortName(p.name)).join("＋")} → ${chk.width}×${chk.height}；原檔備份在 _to_delete`, "ok"]);
+  // 6. 補號
+  if (st.renumber) {
+    const names = (await listTiffs(state.dir)).map((f) => f.name);
+    const rp = renumberPlan(st, names);
+    if (rp.conflict) { results.push([st.name, "未補號", rp.conflict + "，整件都沒有改名", "err"]); }
+    else for (const [a, b] of rp.list) {
+      try {
+        const nh = await renameFile(a, b);
+        logRows.push(withHash([nowStr(), b, "改名", "", "", "", "", "", "", "", "", `${shortName(st.name)} 合成後補號`, "", "", "", a], "", nh.__hash));
+        if (st.name === a) st.name = b;
+        for (const x of state.items) if (x.name === a && x.kind !== "stitch") { x.name = b; x.handle = nh; const f = await nh.getFile(); x.mtime0 = f.lastModified; x.bytes0 = f.size; if (x.el) x.el.querySelector(".iname").lastChild.textContent = b; }
+        results.push([a, "已改名", `→ ${b}`, "ok"]);
+      } catch (e) { results.push([a, "改名失敗", e.message, "err"]); break; }
+    }
+  }
+}
+async function commit() {
+  const list = state.items.filter((it) => it.status === "ready" && active(it) && it.decision === "ok" && needsWork(it));
+  const nRej = state.items.filter((it) => it.status === "ready" && active(it) && it.decision === "reject").length;
+  if (!list.length && !nRej) return;
+  const nSt = list.filter((it) => it.kind === "stitch").length;
+  if (list.length && !window.confirm(`要覆蓋 ${list.length} 個原檔嗎？覆蓋後無法復原。` + (nSt ? `\n其中 ${nSt} 組合成：每一片原檔會先備份到 _to_delete，再寫入合成檔。` : ""))) return;
+  state.busy = true; updateBar(); $("pick").disabled = $("scan").disabled = true;
+  $("progWrap").classList.remove("hidden"); $("prog").max = list.length; $("prog").value = 0;
+  const logRows = [], results = [];
+  // 先處理單張（補號會改後面的檔名），合成依頁序由前往後
+  const singles = list.filter((it) => it.kind !== "stitch"), stitches = list.filter((it) => it.kind === "stitch").sort((a, b) => a.name.localeCompare(b.name, "zh-Hant", { numeric: true }));
+  let i = 0;
+  for (const it of singles) {
+    $("progText").textContent = `覆蓋中 ${++i} / ${list.length}：${it.name}`;
+    try {
+      const file = await it.handle.getFile();
+      if (file.lastModified !== it.mtime0 || file.size !== it.bytes0) throw new Error("分析後原檔又被修改過，為了安全沒有覆蓋；請重新分析");
+      const inBytes = new Uint8Array(await file.arrayBuffer()), hIn = await sha16(inBytes);
+      const { canvas, tiff } = await decodeTiff(inBytes);
+      const out = renderOut(canvas, 1, it);
+      canvas.width = canvas.height = 0;
+      const px = out.getContext("2d").getImageData(0, 0, out.width, out.height).data;
+      const dpi = [tiff.dpiX || 300, tiff.dpiY || 300];
+      const r = ((it.rot % 4) + 4) % 4; if (r % 2) dpi.reverse();
+      const bytes = await encodeTiff(px, out.width, out.height, { jpeg: tiff.kind === "jpeg", quality: 90, gray: tiff.spp === 1, dpi, icc: tiff.icc });
+      const chk = parseTiff(bytes);
+      if (chk.width !== out.width || chk.height !== out.height) throw new Error("輸出檢查失敗，沒有覆蓋");
+      const w = await it.handle.createWritable(); await w.write(bytes); await w.close();
+      out.width = 0;
+      it.status = "done";
+      logRows.push(withHash([nowStr(), it.name, "覆蓋", (it.manual ? "手動調整／" : "") + (it.looksDone ? "看起來已修過" : it.autoDet && it.autoDet.conf === "high" ? "有把握" : "需檢查"),
+        it.crop ? it.det.angle : 0, it.crop && it.det.status === "ok" ? it.det.box.join(" ") : "不裁切", r * 90,
+        `${it.size[0]}x${it.size[1]}`, `${chk.width}x${chk.height}`, it.bytes0, bytes.length, [manualNote(it), ...it.det.notes].filter(Boolean).join("；")], hIn, await sha16(bytes)));
+      results.push([it.name, "已覆蓋", `${it.size[0]}×${it.size[1]} → ${chk.width}×${chk.height}`, "ok"]);
+    } catch (e) {
+      results.push([it.name, "失敗", e.message || String(e), "err"]);
+    }
+    $("prog").value = i; refreshCard(it);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  for (const st of stitches) {
+    $("progText").textContent = `合成寫入中 ${++i} / ${list.length}：${st.pieces.map((p) => shortName(p.name)).join(" ＋ ")}`;
+    try { await commitStitch(st, logRows, results); }
+    catch (e) { results.push([st.name, "失敗", e.message || String(e), "err"]); }
+    $("prog").value = i; refreshCard(st);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  for (const it of state.items.filter((x) => x.status === "ready" && active(x) && x.decision === "reject")) {
+    if (it.kind === "stitch") {
+      const hs = []; for (const p of it.pieces) { try { hs.push(await sha16(await (await p.handle.getFile()).arrayBuffer())); } catch { hs.push(""); } }
+      logRows.push(withHash([nowStr(), it.name, "退回", it.det.conf === "high" ? "有把握" : "需檢查", "", "", "", it.pieces.map((p) => p.size.join("x")).join("+"), "", it.pieces.map((p) => p.bytes0).join("+"), "", "保留原檔，片段未改動", it.pieces.map((p) => p.name).join("|"), it.dir === "v" ? "上下" : "左右", "", ""], hs.join("|"), ""));
+      results.push([it.name, "退回", "合成退回，片段原檔未改動", "skip"]);
+    } else {
+      let h = ""; try { h = await sha16(await (await it.handle.getFile()).arrayBuffer()); } catch {}
+      logRows.push(withHash([nowStr(), it.name, "退回", it.looksDone ? "看起來已修過" : it.det.conf === "high" ? "有把握" : "需檢查", "", "", "", `${it.size[0]}x${it.size[1]}`, "", it.bytes0, "", "保留原檔，待 FastStone 處理"], h, ""));
+      results.push([it.name, "退回", "原檔未改動", "skip"]);
+    }
+    it.decision = null; it.rejectedLogged = true;
+  }
+  try { await appendLog(state.dir, [...(logRows.length ? backfillRows() : []), ...logRows]); } catch (e) { results.push([LOG_NAME, "失敗", "紀錄檔寫入失敗：" + e.message, "err"]); }
+
+  // PDF 可能過期（覆蓋、合成、改名過的件）
+  const changed = new Set([...list.filter((it) => it.status === "done").map((it) => itemKey(it.name)), ...logRows.filter((r) => r[2] === "改名").map((r) => itemKey(r[1]))]);
+  const stale = [];
+  try {
+    const pdfDir = await state.dir.getDirectoryHandle("pdf");
+    for (const k of changed) { try { await pdfDir.getFileHandle(k + ".pdf"); stale.push(k); } catch {} }
+  } catch {}
+  $("pdfWarn").textContent = stale.length ? `這些件已經轉過 PDF，TIFF 改過後需要重新轉檔（勾選「覆蓋已存在的 PDF」）：${stale.join("、")}` : "";
+
+  const okN = results.filter((r) => r[3] === "ok").length, errN = results.filter((r) => r[3] === "err").length;
+  $("resultSum").textContent = `完成 ${okN} 項` + (errN ? `，失敗 ${errN} 項` : "") + `；紀錄寫入 ${LOG_NAME}`;
+  $("resultBody").innerHTML = results.map((r) => `<tr><td>${r[0]}</td><td class="st-${r[3]}">${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  $("resultWrap").classList.remove("hidden");
+  $("progText").textContent = "完成";
+  state.busy = false; $("pick").disabled = false; $("scan").disabled = false;
+  updateBar(); renderTabs(); applyFilter();
+  for (const it of state.items) if (it.el) refreshCard(it);
+  await buildStatus();
+  $("resultWrap").scrollIntoView({ behavior: "smooth" });
+  return results;
+}
+
+// ---------- 事件 ----------
+async function setDir(dir) {
+  state.dir = dir; $("folderName").textContent = dir.name; $("scan").disabled = false;
+  state.hcache = new Map();
+  try { await buildStatus(); } catch (e) { $("ovProg").textContent = "進度總覽失敗：" + e.message; }
+}
+$("pick").onclick = async () => {
+  if (!window.showDirectoryPicker) { alert("這個瀏覽器不支援選擇資料夾，請用 Edge 或 Chrome 開啟。"); return; }
+  let dir;
+  try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); }
+  catch (e) {
+    const msg = e.name === "AbortError"
+      ? "沒有取得資料夾（瀏覽器回報：" + e.message + "）。\n\n如果你有選好資料夾並按了「選取」，通常是下面其中一個原因：\n1. 選到桌面、文件、下載、家目錄本身或系統資料夾，被瀏覽器擋下 → 把 TIFF 放進一個子資料夾再選它。\n2. 跳出「允許編輯檔案」的詢問時按了取消或關掉 → 重選一次並按「允許／編輯檔案」。\n3. 瀏覽器設定禁止網站編輯檔案 → 到 chrome://settings/content/fileSystemWrite（Edge 為 edge://settings/content/fileEditing）改回「詢問」。\n4. Mac：系統設定 → 隱私權與安全性 → 檔案與資料夾，允許 Chrome／Edge 存取該位置。"
+      : "選擇資料夾失敗：" + e.name + "：" + e.message;
+    $("folderName").textContent = "尚未選擇（" + e.name + "）";
+    alert(msg); return;
+  }
+  try { await setDir(dir); } catch (e) { alert("讀取資料夾失敗：" + e.name + "：" + e.message); }
+};
+$("scan").onclick = scan;
+$("commit").onclick = commit;
+$("okHigh").onclick = () => { for (const it of state.items) if (it.status === "ready" && active(it) && it.kind !== "stitch" && !it.looksDone && it.det.conf === "high" && !it.decision) { it.decision = "ok"; refreshCard(it); } updateBar(); renderTabs(); };
+$("stitchBtn").onclick = () => { if (state.pick) cancelPick(); else startPick(null); };
+$("pickV").onclick = () => { if (state.pick) { state.pick.dir = "v"; renderPick(); } };
+$("pickH").onclick = () => { if (state.pick) { state.pick.dir = "h"; renderPick(); } };
+$("pickGo").onclick = createStitch;
+$("ovOnlyNew").onclick = onlyNew;
+$("ovRegAll").onclick = () => register(null);
+$("ovRegRange").onclick = () => { const a = parseInt($("regFrom").value, 10), b = parseInt($("regTo").value, 10); if (!Number.isFinite(a) || !Number.isFinite(b)) { alert("請填件號範圍"); return; } register([Math.min(a, b), Math.max(a, b)]); };
+$("pickCancel").onclick = cancelPick;
+for (const r of document.querySelectorAll('input[name=rmode]')) r.onchange = () => { const on = $("rSome").checked; $("rFrom").disabled = $("rTo").disabled = !on; };
+
+// 測試用
+window.__app = { state, setDir, scan, commit, act, openEditor, edApply, get ed() { return ed; }, setSide: (s, v) => setSide(s, v), edRotate,
+  startPick, togglePick, createStitch, uncombine, edZoomAt, edSeamMove, replayDone, renumberPlan, closeEditor, buildStatus, register, onlyNew };
+
+</script>
+</body>
+</html>

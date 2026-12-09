@@ -1586,7 +1586,7 @@ function stRanges(nums) {
 const $ = (id) => document.getElementById(id);
 const LOG_NAME = "_黑邊轉向紀錄.csv";
 const PREVIEW_LONG = 1600;
-const NAME_RE2 = /^(.+)_(\d+)\.tiff?$/i;
+const NAME_RE2 = /^(.+)([_-])(\d+)\.tiff?$/i; // 件號＋分隔（底線或連字號）＋頁序，例：YJC_17_063_001、YJC_17_063-001
 const STRIP_OPTS = { minAngle: 0.05, weakMin: 0.05 }; // 合成長條：0.05° 以上就拉正（SPEC 12/07）
 
 const state = { dir: null, items: [], filter: "all", focus: -1, logRows: [], busy: false, pick: null, allNames: [], status: null, files: [], hcache: new Map(), last: null };
@@ -1643,8 +1643,8 @@ function itemNumber(name) {
   const nums = m[1].match(/\d+/g); return nums ? parseInt(nums[nums.length - 1], 10) : null;
 }
 function itemKey(name) { const m = name.match(NAME_RE2); return m ? m[1] : name.replace(/\.tiff?$/i, ""); }
-function pageInfo(name) { const m = name.match(NAME_RE2); return m ? { key: m[1], p: parseInt(m[2], 10), digits: m[2].length, ext: name.slice(name.lastIndexOf(".")) } : null; }
-const shortName = (n) => { const m = n.match(/(\d+_\d+)\.tiff?$/i); return m ? m[1] : n; };
+function pageInfo(name) { const m = name.match(NAME_RE2); return m ? { key: m[1], sep: m[2], p: parseInt(m[3], 10), digits: m[3].length, ext: name.slice(name.lastIndexOf(".")) } : null; }
+const shortName = (n) => { const m = n.match(/(\d+[_-]\d+)\.tiff?$/i); return m ? m[1] : n; };
 
 // ---------- 解碼 ----------
 function addAdobeNoTransform(jpg) {
@@ -1984,7 +1984,7 @@ async function reStitch(st, force) {
 // 補號（schema 第四節）：同一件、頁序在合成片段後面的檔往前補；names = 資料夾裡目前所有 TIFF 檔名
 function renumberPlan(st, names) {
   const info = st.pieces.map((p) => pageInfo(p.name));
-  if (info.some((x) => !x)) return { list: [], conflict: "檔名不是「件號_頁序」格式，不補號" };
+  if (info.some((x) => !x)) return { list: [], conflict: "檔名不是「件號_頁序」或「件號-頁序」格式，不補號" };
   // 合成檔本身（第一片的檔名）也算進來：例如先點 02 再點 01 時，合成檔 02 會補成 01
   const key = info[0].key, removedNames = new Set(st.pieces.slice(1).map((p) => p.name));
   const removed = info.slice(1).map((x) => x.p), minP = Math.min(...info.map((x) => x.p));
@@ -1992,7 +1992,7 @@ function renumberPlan(st, names) {
   const list = [];
   for (const { n, i } of later) {
     const shift = removed.filter((r) => r < i.p).length; if (!shift) continue;
-    list.push([n, `${key}_${String(i.p - shift).padStart(i.digits, "0")}${i.ext}`]);
+    list.push([n, `${key}${i.sep}${String(i.p - shift).padStart(i.digits, "0")}${i.ext}`]);
   }
   // 依序模擬，檢查目標檔名是否被佔用
   const cur = new Set(names.filter((n) => !st.pieces.slice(1).some((p) => p.name === n)));

@@ -26,3 +26,9 @@
 ## 相關檔案
 - 原版：使用者電腦上的 `黑邊裁切轉向.html`（約 2685 行，regex 在 `<script>` 介面段開頭 `NAME_RE2`，合成限制在 `togglePick`）
 - 相容模式版：GitHub `dupeifengatwork-tech/dogpig-archive-digitization`，分支 `claude/adoring-mendel-b0akf7`
+
+## 2026-12-09 更新：已修正連字號檔名（採方案 A）
+- `NAME_RE2` 改為 `/^(.+)([_-])(\d+)\.tiff?$/i`，底線、連字號都接受；`pageInfo` 多回傳 `sep`。
+- 補號（`renumberPlan`）產生新檔名時沿用各檔原本的分隔符號；`shortName` 也接受連字號。
+- 單元測試：件名、件號、短名、pageInfo、補號（連字號／底線）皆通過；底線檔名的行為不變。
+- 原版（使用者電腦上的 2685 行版本）未改；本分支的版本包含原本所有功能，可直接取代。

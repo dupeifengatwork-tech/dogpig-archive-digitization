@@ -100,6 +100,12 @@
   #pickBar { position:sticky; top:0; z-index:5; background:#ecfeff; border-color:#0e7490; }
   #pickBar button.on { background:#0e7490; color:#fff; border-color:#0e7490; }
   #pickMsg { color: var(--err); }
+  .pchip { display:inline-flex; align-items:center; gap:2px; padding:1px 4px 1px 8px; margin:2px 4px 2px 0; border:1px solid #0e7490; border-radius:12px; background:#fff; cursor:grab; user-select:none; }
+  .pchip.dragover { background:#cffafe; }
+  .pchip button { padding:0 5px; font-size:12px; line-height:18px; border:none; background:transparent; }
+  .pchip button:disabled { opacity:.25; }
+  #edOrder .pchip { background:#30343a; color:#eee; border-color:#555; cursor:default; }
+  #edOrder .pchip button { color:#eee; }
   table.ov td:first-child { white-space:nowrap; font-weight:600; }
   table.ov td:nth-child(2) { white-space:nowrap; }
   .ov-done { color: var(--ok); } .ov-modified { color: var(--warn); } .ov-rej_mod { color: var(--mute); } .ov-rej { color: var(--err); } .ov-new { color: var(--acc); }
@@ -172,7 +178,7 @@
     <div id="pickBar" class="card hidden">
       <div class="row">
         <b>合成：依序點選片段</b>
-        <button id="pickV">上下接</button><button id="pickH">左右接</button>
+        <button id="pickV">上下接</button><button id="pickH">左右接</button><button id="pickRev" title="把順序整個倒過來">反轉順序</button>
         <span class="small" id="pickHint"></span>
       </div>
       <div class="row" style="margin-top:6px">
@@ -182,7 +188,7 @@
         <button id="pickCancel">取消（Esc）</button>
         <button id="pickGo" class="primary" disabled>建立合成（Enter）</button>
       </div>
-      <div class="small" style="margin-top:4px">點卡片加入或移除；也可以用 <kbd>←</kbd><kbd>→</kbd> 移到卡片上按 <kbd>M</kbd> 或空白鍵。只能合成同一件的檔案。</div>
+      <div class="small" style="margin-top:4px">點卡片加入或移除；也可以用 <kbd>←</kbd><kbd>→</kbd> 移到卡片上按 <kbd>M</kbd> 或空白鍵。只能合成同一件的檔案。<br>順序：拖曳「已選」裡的檔名，或按檔名旁的 ◀ ▶ 調整；排第一的放在最上面（左右接時在最左邊），合成檔也沿用它的檔名。</div>
     </div>
     <div id="grid"></div>
   </div>
@@ -215,7 +221,7 @@
     <button id="edCancel">取消（Esc）</button>
     <button id="edApply" class="primary">套用並確認（Enter）</button>
   </div>
-  <div id="edSeamBox" class="hidden"><span>接縫：</span><span id="edSeams"></span><button id="edSeamMode" disabled>先選一條接縫</button></div>
+  <div id="edSeamBox" class="hidden"><span>順序：</span><span id="edOrder"></span><span style="width:14px"></span><span>接縫：</span><span id="edSeams"></span><button id="edSeamMode" disabled>先選一條接縫</button></div>
   <div class="body">
     <div class="main"><canvas id="edCanvas"></canvas></div>
     <div class="loupes">
@@ -225,7 +231,7 @@
       <div class="loupe"><span>右邊（3）</span><canvas id="edL_right" width="360" height="170"></canvas></div>
     </div>
   </div>
-  <div class="help"><b>縮放：</b>在左圖上滾滑鼠滾輪放大縮小（以游標為中心），按住空白鍵或滑鼠中鍵拖曳移動畫面，<kbd>0</kbd> 回到整張，<kbd>+</kbd> <kbd>-</kbd> 也可以縮放。<br>拖曳綠色邊線調整裁切範圍；點一條邊（或按 1 左、2 上、3 右、4 下）選取後，用方向鍵微調 2px（按住 Shift 為 10px）。<kbd>[</kbd> <kbd>]</kbd> 調角度 0.1°（Shift 為 0.5°）。右側放大鏡是原尺寸，顯示四條邊的中段。<span id="edHelpStitch" class="hidden"><br><b>合成：</b>按 <kbd>5</kbd>–<kbd>9</kbd> 選接縫（藍虛線，選到變紅），方向鍵移動接縫後面的片段 2px（Shift 10px），<kbd>[</kbd> <kbd>]</kbd> 旋轉後面的片段 0.05°（Shift 0.25°）；按 1–4 回到調裁切框。</span></div>
+  <div class="help"><b>縮放：</b>在左圖上滾滑鼠滾輪放大縮小（以游標為中心），按住空白鍵或滑鼠中鍵拖曳移動畫面，<kbd>0</kbd> 回到整張，<kbd>+</kbd> <kbd>-</kbd> 也可以縮放。<br>拖曳綠色邊線調整裁切範圍；點一條邊（或按 1 左、2 上、3 右、4 下）選取後，用方向鍵微調 2px（按住 Shift 為 10px）。<kbd>[</kbd> <kbd>]</kbd> 調角度 0.1°（Shift 為 0.5°）。右側放大鏡是原尺寸，顯示四條邊的中段。<span id="edHelpStitch" class="hidden"><br><b>合成：</b>直接用滑鼠拖曳第二片以後的任一片來移動它（第一片是基準，不動）；也可以按 <kbd>5</kbd>–<kbd>9</kbd> 選接縫（藍虛線，選到變紅），方向鍵移動接縫後面的片段 2px（Shift 10px），<kbd>[</kbd> <kbd>]</kbd> 旋轉後面的片段 0.05°（Shift 0.25°）；按 1–4 回到調裁切框。</span></div>
 </div>
 
 <div id="lightbox" class="hidden"><div class="cap" id="lbCap"></div><canvas id="lbCanvas"></canvas></div>
@@ -1905,6 +1911,40 @@ function togglePick(it) {
   for (const x of state.items) refreshPickMark(x);
   renderPick();
 }
+function movePick(from, to) {
+  const L = state.pick.list; if (to < 0 || to >= L.length || from === to) return;
+  const [x] = L.splice(from, 1); L.splice(to, 0, x);
+  for (const it of state.items) refreshPickMark(it);
+  renderPick();
+}
+// 片段順序的小標籤：可拖曳，也可按 ◀ ▶；onMove(from, to)
+function renderOrderChips(box, list, onMove, empty = "") {
+  box.innerHTML = "";
+  if (!list.length) { box.textContent = empty; return; }
+  list.forEach((it, i) => {
+    const c = document.createElement("span"); c.className = "pchip"; c.draggable = true; c.dataset.i = i;
+    c.innerHTML = `<span>${i + 1}. ${shortName(it.name)}</span><button title="往前（上／左）">◀</button><button title="往後（下／右）">▶</button>`;
+    const [bl, br] = c.querySelectorAll("button");
+    bl.disabled = i === 0; br.disabled = i === list.length - 1;
+    bl.onclick = (e) => { e.stopPropagation(); onMove(i, i - 1); };
+    br.onclick = (e) => { e.stopPropagation(); onMove(i, i + 1); };
+    c.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", String(i)); e.dataTransfer.effectAllowed = "move"; });
+    c.addEventListener("dragover", (e) => { e.preventDefault(); c.classList.add("dragover"); });
+    c.addEventListener("dragleave", () => c.classList.remove("dragover"));
+    c.addEventListener("drop", (e) => { e.preventDefault(); c.classList.remove("dragover"); const from = parseInt(e.dataTransfer.getData("text/plain"), 10); if (Number.isFinite(from)) onMove(from, i); });
+    box.appendChild(c);
+  });
+}
+// 已建立的合成：改片段順序後重新合成（手動調整會清掉）
+async function reorderStitch(st, from, to) {
+  if (state.busy || to < 0 || to >= st.pieces.length || from === to) return;
+  const order = st.pieces.slice(); const [x] = order.splice(from, 1); order.splice(to, 0, x);
+  if (!confirm(`改成這個順序重新合成？\n${order.map((p, i) => `${i + 1}. ${shortName(p.name)}`).join("\n")}\n\n合成檔會用「${shortName(order[0].name)}」的檔名；目前這張的手動調整會清掉。`)) return;
+  const reopen = ed && ed.it === st; if (reopen) closeEditor();
+  st.pieces = order; st.name = order[0].name;
+  await reStitch(st, []);
+  if (reopen && st.status === "ready") openEditor(st);
+}
 function flashPick(msg) { $("pickMsg").textContent = msg; setTimeout(() => { if ($("pickMsg").textContent === msg) $("pickMsg").textContent = ""; }, 3500); }
 function refreshPickMark(it) {
   if (!it.el) return;
@@ -1917,7 +1957,8 @@ function renderPick() {
   $("pickBar").classList.toggle("hidden", !P);
   document.body.classList.toggle("picking", !!P);
   if (!P) return;
-  $("pickList").textContent = P.list.length ? P.list.map((it, i) => `${i + 1}. ${shortName(it.name)}`).join("　") : "（還沒選）";
+  renderOrderChips($("pickList"), P.list, (from, to) => { movePick(from, to); }, "（還沒選）");
+  $("pickRev").disabled = P.list.length < 2;
   $("pickV").classList.toggle("on", P.dir === "v"); $("pickH").classList.toggle("on", P.dir === "h");
   $("pickGo").disabled = P.list.length < 2;
   $("pickHint").textContent = P.dir === "v" ? "第一張在最上面，依序往下接" : "第一張在最左邊，依序往右接";
@@ -2361,8 +2402,27 @@ $("edCanvas").addEventListener("mousedown", (e) => {
   }
   if (e.button !== 0) return;
   const [px, py, tol] = edPoint(e);
-  const s = nearestSide(px, py, tol); ed.sel = s; ed.drag = s; if (s) ed.seamSel = -1; drawEditor(); e.preventDefault();
+  const s = nearestSide(px, py, tol);
+  if (!s && ed.it.kind === "stitch") { // 拖曳片段：第 k 片（k≥1）＝接縫 k-1 後面的片段
+    const k = edPieceAt(px, py);
+    if (k >= 1) { ed.sel = null; ed.seamSel = k - 1; ed.seamDrag = { x: px, y: py, ax: 0, ay: 0 }; $("edCanvas").style.cursor = "grabbing"; drawEditor(); e.preventDefault(); return; }
+  }
+  ed.sel = s; ed.drag = s; if (s) ed.seamSel = -1; drawEditor(); e.preventDefault();
 });
+// 畫面上的點（含預覽拉正角度）→ 合成圖座標 → 在第幾片
+function edPieceAt(px, py) {
+  const it = ed.it, plan = it.st.plan, [u, v] = edUnrotate(px, py, ed.angle), { x0, y0 } = plan.frame;
+  const X = plan.dir === "h" ? v + x0 : u + x0, Y = plan.dir === "h" ? u + y0 : v + y0;
+  return stEffective(plan, ed.adj).lines.filter((L) => Y > L.s + L.m * X).length;
+}
+function edUnrotate(px, py, angle) {
+  const cx = ed.W0 / 2, cy = ed.H0 / 2, a = (angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [cx + c * (px - cx) - s * (py - cy), cy + s * (px - cx) + c * (py - cy)];
+}
+function edDragDelta(dx, dy) { // 畫面位移扣掉預覽的拉正角度
+  const a = (ed.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [c * dx - s * dy, s * dx + c * dy];
+}
 $("edCanvas").addEventListener("wheel", (e) => {
   if (!ed) return; e.preventDefault();
   const [cx, cy] = edCanvasXY(e), dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
@@ -2373,12 +2433,23 @@ window.addEventListener("mousemove", (e) => {
   if (!ed) return;
   if (ed.pan) { const [cx, cy] = edCanvasXY(e), s = edView().s; ed.view.vx = ed.pan.vx - (cx - ed.pan.cx) / s; ed.view.vy = ed.pan.vy - (cy - ed.pan.cy) / s; edClampView(); drawEditor(); return; }
   const [px, py, tol] = edPoint(e);
+  if (ed.seamDrag) {
+    const d = ed.seamDrag, [ux, uy] = edDragDelta(px - d.x, py - d.y);
+    d.x = px; d.y = py; d.ax += ux; d.ay += uy;
+    const mx = Math.trunc(d.ax), my = Math.trunc(d.ay);
+    if ((mx || my) && !d.raf) d.raf = requestAnimationFrame(() => {
+      d.raf = 0; const mx = Math.trunc(d.ax), my = Math.trunc(d.ay);
+      if (!ed || ed.seamDrag !== d || (!mx && !my)) return;
+      d.ax -= mx; d.ay -= my; edSeamMove(mx, my, 0);
+    });
+    return;
+  }
   if (ed.drag) { setSide(ed.drag, Math.round(ed.drag === "left" || ed.drag === "right" ? px : py)); drawEditor(); return; }
   if (ed.space) { $("edCanvas").style.cursor = "grab"; return; }
   const s = nearestSide(px, py, tol);
-  $("edCanvas").style.cursor = s === "left" || s === "right" ? "ew-resize" : s ? "ns-resize" : "default";
+  $("edCanvas").style.cursor = s === "left" || s === "right" ? "ew-resize" : s ? "ns-resize" : ed.it.kind === "stitch" && edPieceAt(px, py) >= 1 ? "move" : "default";
 });
-window.addEventListener("mouseup", () => { if (ed) { ed.drag = null; if (ed.pan) { ed.pan = null; $("edCanvas").style.cursor = ed.space ? "grab" : "default"; } } });
+window.addEventListener("mouseup", () => { if (ed) { ed.drag = null; if (ed.seamDrag) { const d = ed.seamDrag; if (d.raf) cancelAnimationFrame(d.raf); ed.seamDrag = null; const mx = Math.round(d.ax), my = Math.round(d.ay); if (mx || my) edSeamMove(mx, my, 0); $("edCanvas").style.cursor = "move"; } if (ed.pan) { ed.pan = null; $("edCanvas").style.cursor = ed.space ? "grab" : "default"; } } });
 window.addEventListener("resize", () => { if (ed) drawEditor(); });
 for (const s of SIDE_KEYS) $("edL_" + s).parentElement.addEventListener("click", () => { if (ed) { ed.sel = s; ed.seamSel = -1; drawEditor(); } });
 function edRotate(d) { ed.angle = Math.round((ed.angle + d) * 100) / 100; if (Math.abs(ed.angle) > 10) ed.angle = Math.sign(ed.angle) * 10; drawEditor(); }
@@ -2393,6 +2464,8 @@ function edSeamMove(ddx, ddy, dda) {
 function refreshEdPreview() { const p = stitchPreview(ed.it, ed.adj); ed.pv = p.canvas; ed.pvScale = p.s; }
 function renderSeamBar() {
   const it = ed.it, box = $("edSeams");
+  const ob = $("edOrder"), okey = it.pieces.map((p) => p.name).join("|");
+  if (ob.dataset.key !== okey) { ob.dataset.key = okey; renderOrderChips(ob, it.pieces, (f, t) => reorderStitch(it, f, t)); ob.querySelectorAll(".pchip").forEach((c) => c.draggable = false); }
   const html = it.st.plan.seams.map((sm, j) => {
     const [dx, dy, da] = dispAdj(it, ed.adj[j]), man = dx || dy || da;
     return `<button data-j="${j}" class="${ed.seamSel === j ? "on" : ""}" title="${5 + j <= 9 ? 5 + j : ""}">接縫 ${j + 1}（${5 + j <= 9 ? 5 + j : "—"}）${sm.mode === "overlap" ? "重疊" : "對接"}${man ? `・左右 ${dx} 上下 ${dy} 角度 ${da}` : ""}</button>`;
@@ -2819,6 +2892,7 @@ $("stitchBtn").onclick = () => { if (state.pick) cancelPick(); else startPick(nu
 $("pickV").onclick = () => { if (state.pick) { state.pick.dir = "v"; renderPick(); } };
 $("pickH").onclick = () => { if (state.pick) { state.pick.dir = "h"; renderPick(); } };
 $("pickGo").onclick = createStitch;
+$("pickRev").onclick = () => { if (state.pick && state.pick.list.length > 1) { state.pick.list.reverse(); for (const it of state.items) refreshPickMark(it); renderPick(); } };
 $("ovOnlyNew").onclick = onlyNew;
 $("ovRegAll").onclick = () => register(null);
 $("ovRegRange").onclick = () => { const a = parseInt($("regFrom").value, 10), b = parseInt($("regTo").value, 10); if (!Number.isFinite(a) || !Number.isFinite(b)) { alert("請填件號範圍"); return; } register([Math.min(a, b), Math.max(a, b)]); };
@@ -2827,7 +2901,7 @@ for (const r of document.querySelectorAll('input[name=rmode]')) r.onchange = () 
 
 // 測試用
 window.__app = { state, setDir, scan, commit, act, openEditor, edApply, get ed() { return ed; }, setSide: (s, v) => setSide(s, v), edRotate,
-  startPick, togglePick, createStitch, uncombine, edZoomAt, edSeamMove, replayDone, renumberPlan, closeEditor, buildStatus, register, onlyNew };
+  startPick, togglePick, movePick, reorderStitch, edPieceAt, createStitch, uncombine, edZoomAt, edSeamMove, replayDone, renumberPlan, closeEditor, buildStatus, register, onlyNew };
 
 </script>
 </body>

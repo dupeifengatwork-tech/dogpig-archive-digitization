@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIFF → PDF/A 合併轉檔</title>
+<style>
+  :root { --ink:#1f2328; --mute:#656d76; --line:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --warn:#9a6700; --err:#cf222e; --acc:#0b5cad; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.6 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; color:var(--ink); background:#fff; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--mute); margin: 0 0 20px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; background:#fff; }
+  .rule { background: var(--bg); }
+  .rule code { background:#fff; border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:13px; }
+  button { font: inherit; border-radius:8px; border:1px solid var(--line); background:#fff; padding:8px 16px; cursor:pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  label { display:inline-flex; gap:6px; align-items:center; }
+  input[type=text]:disabled { background: var(--bg); color: #9aa1a8; }
+  input[type=text] { font:inherit; width:110px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; }
+  #folderName { font-weight:600; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { color: var(--mute); font-weight:600; background: var(--bg); position: sticky; top:0; }
+  td.files { color: var(--mute); font-size:13px; }
+  .folderHead { margin: 18px 0 6px; font-weight:600; }
+  .st-ok { color: var(--ok); } .st-warn { color: var(--warn); } .st-err { color: var(--err); } .st-skip { color: var(--mute); }
+  progress { width: 100%; height: 14px; }
+  #summary { font-weight:600; }
+  .hidden { display:none !important; }
+  tr.out td { color: #9aa1a8; }
+  .notice { color: var(--err); font-weight:600; }
+  .small { font-size:13px; color: var(--mute); }
+</style>
+</head>
+<body>
+<main>
+  <h1>TIFF → PDF/A 合併轉檔</h1>
+  <p class="sub">把同一件的多張 TIFF 合併成一個 PDF/A-2b。原始 TIFF 不會被修改。</p>
+
+  <div class="card rule">
+    <div>檔名規則：<code>件號_頁序.tif</code>，最後一段數字是頁序，前面全部當作件號。</div>
+    <div>例：<code>YJC_17_001_01.tif</code>、<code>YJC_17_001_02.tif</code> → <code>YJC_17_001.pdf</code></div>
+    <div class="small" style="margin-top:6px">JPEG 壓縮的 TIFF 會直接把 JPEG 放進 PDF，不重新壓縮、畫質不變；未壓縮或 LZW 的 TIFF 以無損方式壓縮放入。可以選單一冊的資料夾，也可以選上一層（例如 YJC），會逐一處理裡面每個有 TIFF 的子資料夾。</div>
+  </div>
+
+  <div id="unsupported" class="card notice hidden">這個瀏覽器不支援讀寫資料夾。請用 Microsoft Edge 或 Google Chrome 開啟這個檔案。</div>
+
+  <div class="card">
+    <div class="row">
+      <button id="pick" class="primary">1. 選擇資料夾</button>
+      <button id="pickCompat" title="瀏覽器不允許直接存取資料夾時使用：讀取資料夾，轉好的 PDF 打包成 ZIP 下載">相容模式選資料夾</button>
+      <input type="file" id="dirInput" webkitdirectory multiple class="hidden">
+      <span id="folderName" class="small">尚未選擇</span>
+    </div>
+    <div id="compatBar" class="hidden" style="margin-top:10px;padding:10px 12px;border:1px solid #d4a72c;background:#fff8c5;border-radius:8px">
+      <b>相容模式</b>：瀏覽器不能直接把 PDF 寫進資料夾。轉換完成後請按下面的按鈕下載 ZIP，解壓縮後把裡面的資料夾複製回原本選的資料夾（同名資料夾選「合併」、檔案選「取代」）。<span id="compatInfo"></span>
+      <div class="row" style="margin-top:8px"><button id="compatDl" class="primary" disabled>下載轉好的 PDF（ZIP）</button><span id="compatDlMsg" class="small"></span></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>輸出到子資料夾 <input id="outName" type="text" value="pdf"></label>
+      <span>件號：
+        <label><input type="radio" name="rmode" id="rAll" value="all" checked> 全部</label>
+        <label><input type="radio" name="rmode" id="rSome" value="range"> 範圍</label>
+        <input id="rFrom" type="text" inputmode="numeric" placeholder="從" style="width:64px" disabled> ～ <input id="rTo" type="text" inputmode="numeric" placeholder="到" style="width:64px" disabled>
+      </span>
+      <label><input id="overwrite" type="checkbox"> 覆蓋已存在的 PDF</label>
+      <button id="run" class="primary" disabled>2. 開始轉換</button>
+    </div>
+    <div class="small" style="margin-top:6px">選「範圍」時看件號最後一段數字，例如填 16～22 只轉 YJC_17_016 到 YJC_17_022；只填一邊也可以。選上一層資料夾時，每一冊都套用同一個範圍。</div>
+    <div id="progressWrap" class="hidden" style="margin-top:14px">
+      <progress id="bar" value="0" max="1"></progress>
+      <div id="summary"></div>
+    </div>
+  </div>
+
+  <div id="plan"></div>
+  <p class="small">每次轉換後，輸出資料夾裡會留一份「轉檔紀錄_日期時間.csv」，可以用 Excel 開。</p>
+</main>
+
+<script>
+// ===== TIFF -> PDF/A-2b 核心（瀏覽器與 Node 共用） =====
+// JPEG 壓縮的 TIFF：JPEG 資料原封不動放進 PDF（DCTDecode），不重新壓縮。
+// 未壓縮 / LZW / Deflate / PackBits：解開後以 Flate 無損壓縮放入。
+
+const SRGB_ICC_B64 = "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";
+const PRODUCER = "TIFF轉PDF-A 小工具 v1.0";
+
+function b64ToBytes(b64) {
+  if (typeof atob === "function") {
+    const s = atob(b64); const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(b64, "base64"));
+}
+
+// ---------- TIFF ----------
+class TiffError extends Error {}
+
+function parseTiff(buf) {
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const bo = String.fromCharCode(u8[0], u8[1]);
+  if (bo !== "II" && bo !== "MM") throw new TiffError("不是 TIFF 檔");
+  const le = bo === "II";
+  const magic = dv.getUint16(2, le);
+  if (magic === 43) throw new TiffError("不支援 BigTIFF（超過 4GB 的 TIFF）");
+  if (magic !== 42) throw new TiffError("TIFF 檔頭錯誤");
+  const ifd = dv.getUint32(4, le);
+  const n = dv.getUint16(ifd, le);
+  const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+  const tags = {};
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + i * 12;
+    const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), count = dv.getUint32(e + 4, le);
+    const sz = sizes[type]; if (!sz) continue;
+    const off = sz * count <= 4 ? e + 8 : dv.getUint32(e + 8, le);
+    const vals = [];
+    if (type === 7 || type === 1 || type === 2) { tags[tag] = u8.subarray(off, off + count); continue; }
+    for (let k = 0; k < count; k++) {
+      const p = off + k * sz;
+      if (type === 3) vals.push(dv.getUint16(p, le));
+      else if (type === 4) vals.push(dv.getUint32(p, le));
+      else if (type === 5) vals.push(dv.getUint32(p, le) / (dv.getUint32(p + 4, le) || 1));
+      else if (type === 8) vals.push(dv.getInt16(p, le));
+      else if (type === 9) vals.push(dv.getInt32(p, le));
+      else vals.push(0);
+    }
+    tags[tag] = vals;
+  }
+  const g = (t, d) => (tags[t] !== undefined ? tags[t][0] : d);
+  const width = g(256), height = g(257);
+  const comp = g(259, 1), photo = g(262, 2), spp = g(277, 1), planar = g(284, 1), pred = g(317, 1);
+  const bpsArr = tags[258] ? Array.from(tags[258]) : [1];
+  const bps = bpsArr[0];
+  const warnings = [];
+
+  // 解析度
+  let dx = g(282), dy = g(283); const unit = g(296, 2);
+  if (!dx || !dy || unit === 1) { dx = dy = 300; warnings.push("TIFF 沒有解析度資訊，以 300 dpi 計算頁面尺寸"); }
+  else if (unit === 3) { dx *= 2.54; dy *= 2.54; }
+
+  if (tags[322]) throw new TiffError("不支援分塊（tiled）TIFF");
+  if (planar !== 1 && spp > 1) throw new TiffError("不支援 planar 排列的 TIFF");
+  if (tags[338] || spp === 2 || spp === 4 && photo !== 5) throw new TiffError("影像含透明（alpha）通道，請先在 Photoshop 拼合");
+  if (photo === 5) throw new TiffError("不支援 CMYK TIFF");
+  if (bpsArr.some(b => b !== bps)) throw new TiffError("各色版位元深度不一致");
+  if (!(bps === 8 || bps === 16 || (bps === 1 && spp === 1))) throw new TiffError(`不支援每色 ${bps}-bit 的影像`);
+  let cs;
+  if (spp === 3 && (photo === 2 || photo === 6)) cs = "/DeviceRGB";
+  else if (spp === 1 && (photo === 0 || photo === 1)) cs = "/DeviceGray";
+  else throw new TiffError(`不支援的色彩模式（photometric=${photo}, samples=${spp}）`);
+
+  const offs = tags[273], cnts = tags[279];
+  if (!offs || !cnts) throw new TiffError("找不到影像資料（strip）");
+  const strips = Array.from(offs, (o, i) => u8.subarray(o, o + cnts[i]));
+  const rps = Math.min(g(278, height), height);
+  const base = { width, height, dpiX: dx, dpiY: dy, colorSpace: cs, bpc: bps, decode: photo === 0 ? "[1 0]" : null, warnings, compression: comp };
+
+  if (comp === 7) {
+    if (bps !== 8) throw new TiffError("JPEG TIFF 位元深度異常");
+    const tables = tags[347];
+    const bands = strips.map((s, i) => {
+      let jpg = s;
+      if (tables && tables.length > 4) {
+        const t = tables.subarray(0, tables.length - 2); // 去掉 EOI
+        jpg = new Uint8Array(t.length + s.length - 2); jpg.set(t, 0); jpg.set(s.subarray(2), t.length);
+      }
+      if (jpg[0] !== 0xff || jpg[1] !== 0xd8) throw new TiffError("JPEG 資料格式錯誤");
+      const sof = jpegSize(jpg);
+      return { data: jpg, y: i * rps, h: sof ? sof.h : Math.min(rps, height - i * rps), w: sof ? sof.w : width };
+    });
+    // TIFF photometric=RGB 而 JPEG 沒有做 YCbCr 轉換時，要告訴 PDF 不要做色彩轉換
+    const colorTransform = spp === 3 && photo === 2 && !hasJfifOrAdobeYcc(bands[0].data) ? 0 : null;
+    return { ...base, kind: "jpeg", bands, colorTransform };
+  }
+  if (comp === 6) throw new TiffError("不支援舊式 JPEG（compression=6）TIFF");
+  if (comp === 3 || comp === 4 || comp === 2) throw new TiffError("不支援 CCITT 傳真壓縮 TIFF");
+
+  return { ...base, kind: "raw", strips, comp, pred, rps, spp, le };
+}
+
+function jpegSize(j) {
+  let i = 2;
+  while (i + 9 < j.length) {
+    if (j[i] !== 0xff) { i++; continue; }
+    const m = j[i + 1];
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+    const L = (j[i + 2] << 8) | j[i + 3];
+    if ((m >= 0xc0 && m <= 0xcf) && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+      return { h: (j[i + 5] << 8) | j[i + 6], w: (j[i + 7] << 8) | j[i + 8], nc: j[i + 9] };
+    if (m === 0xda) return null;
+    i += 2 + L;
+  }
+  return null;
+}
+function hasJfifOrAdobeYcc(j) {
+  let i = 2;
+  while (i + 4 < j.length && j[i] === 0xff) {
+    const m = j[i + 1], L = (j[i + 2] << 8) | j[i + 3];
+    if (m === 0xe0 && j[i + 4] === 0x4a) return true; // JFIF
+    if (m === 0xee && j[i + 4] === 0x41) return j[i + 15] === 1; // Adobe transform
+    if (m === 0xda) break;
+    i += 2 + L;
+  }
+  return false;
+}
+
+// 解壓縮
+function lzwDecode(src, expected) {
+  const out = new Uint8Array(expected); let op = 0;
+  const dictPre = new Int32Array(4096), dictCh = new Uint8Array(4096), dictLen = new Uint16Array(4096), dictFirst = new Uint8Array(4096);
+  for (let i = 0; i < 256; i++) { dictPre[i] = -1; dictCh[i] = i; dictLen[i] = 1; dictFirst[i] = i; }
+  let next = 258, width = 9, prev = -1, bitPos = 0;
+  const total = src.length * 8;
+  const readCode = () => {
+    if (bitPos + width > total) return 257;
+    let c = 0;
+    for (let k = 0; k < width; k++) { const b = bitPos + k; c = (c << 1) | ((src[b >> 3] >> (7 - (b & 7))) & 1); }
+    bitPos += width; return c;
+  };
+  const emit = (code) => {
+    const len = dictLen[code]; let p = op + len - 1, c = code;
+    if (op + len > out.length) { op = out.length; return; }
+    while (c >= 0) { out[p--] = dictCh[c]; c = dictPre[c]; }
+    op += len;
+  };
+  const add = (pre, ch) => {
+    if (next >= 4096) return;
+    dictPre[next] = pre; dictCh[next] = ch; dictLen[next] = dictLen[pre] + 1; dictFirst[next] = dictFirst[pre]; next++;
+    if (next >= (1 << width) - 1 && width < 12) width++;
+  };
+  for (;;) {
+    let code = readCode();
+    if (code === 257) break;
+    if (code === 256) {
+      next = 258; width = 9;
+      code = readCode();
+      if (code === 257) break;
+      emit(code); prev = code; continue;
+    }
+    if (prev === -1) { emit(code); prev = code; continue; }
+    if (code < next) { emit(code); add(prev, dictFirst[code]); }
+    else { add(prev, dictFirst[prev]); emit(code); }
+    prev = code;
+    if (op >= out.length) break;
+  }
+  return out.subarray(0, op);
+}
+function packbitsDecode(src, expected) {
+  const out = new Uint8Array(expected); let i = 0, o = 0;
+  while (i < src.length && o < expected) {
+    const n = (src[i++] << 24) >> 24;
+    if (n >= 0) { for (let k = 0; k <= n && o < expected; k++) out[o++] = src[i++]; }
+    else if (n !== -128) { const v = src[i++]; for (let k = 0; k < 1 - n && o < expected; k++) out[o++] = v; }
+  }
+  return out;
+}
+async function streamTransform(data, kind, decompress) {
+  const S = decompress ? DecompressionStream : CompressionStream;
+  const stream = new Blob([data]).stream().pipeThrough(new S(kind));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function rawPixels(t) {
+  const rowBytes = t.bpc === 1 ? Math.ceil(t.width / 8) : t.width * t.spp * (t.bpc / 8);
+  const total = rowBytes * t.height;
+  const out = new Uint8Array(total); let o = 0;
+  for (let i = 0; i < t.strips.length && o < total; i++) {
+    const rows = Math.min(t.rps, t.height - i * t.rps);
+    const exp = rows * rowBytes; let d;
+    const s = t.strips[i];
+    if (t.comp === 1) d = s;
+    else if (t.comp === 5) d = lzwDecode(s, exp);
+    else if (t.comp === 8 || t.comp === 32946) d = await streamTransform(s, "deflate", true);
+    else if (t.comp === 32773) d = packbitsDecode(s, exp);
+    else throw new TiffError(`不支援的壓縮方式（compression=${t.comp}）`);
+    d = d.subarray(0, Math.min(exp, d.length));
+    if (t.bpc === 16) {
+      d = d.slice();
+      if (t.le) for (let k = 0; k + 1 < d.length; k += 2) { const a = d[k]; d[k] = d[k + 1]; d[k + 1] = a; } // PDF 要 big-endian
+      if (t.pred === 2) {
+        for (let r = 0; r < rows; r++) {
+          const b = r * rowBytes;
+          for (let x = t.spp * 2; x < rowBytes; x += 2) {
+            const v = (((d[b + x] << 8) | d[b + x + 1]) + ((d[b + x - t.spp * 2] << 8) | d[b + x - t.spp * 2 + 1])) & 0xffff;
+            d[b + x] = v >> 8; d[b + x + 1] = v & 255;
+          }
+        }
+      }
+    } else if (t.pred === 2 && t.bpc === 8) {
+      for (let r = 0; r < rows; r++) {
+        const b = r * rowBytes;
+        for (let x = t.spp; x < rowBytes; x++) d[b + x] = (d[b + x] + d[b + x - t.spp]) & 255;
+      }
+    }
+    out.set(d, o); o += d.length;
+  }
+  if (o < total) throw new TiffError("影像資料不完整（檔案可能損毀）");
+  return out;
+}
+
+
+// PNG 預測濾波（每列挑最省的濾波器），讓 Flate 壓得更小；完全無損
+function pngFilter(px, rowBytes, rows, bpp) {
+  const out = new Uint8Array((rowBytes + 1) * rows);
+  const cand = [new Uint8Array(rowBytes), new Uint8Array(rowBytes), new Uint8Array(rowBytes), new Uint8Array(rowBytes), new Uint8Array(rowBytes)];
+  const zero = new Uint8Array(rowBytes);
+  for (let r = 0; r < rows; r++) {
+    const cur = px.subarray(r * rowBytes, (r + 1) * rowBytes);
+    const up = r ? px.subarray((r - 1) * rowBytes, r * rowBytes) : zero;
+    const sums = [0, 0, 0, 0, 0];
+    for (let i = 0; i < rowBytes; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0, b = up[i], c = i >= bpp ? up[i - bpp] : 0, x = cur[i];
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      const pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      const v = [x, (x - a) & 255, (x - b) & 255, (x - ((a + b) >> 1)) & 255, (x - pr) & 255];
+      for (let f = 0; f < 5; f++) { cand[f][i] = v[f]; sums[f] += v[f] < 128 ? v[f] : 256 - v[f]; }
+    }
+    let best = 0; for (let f = 1; f < 5; f++) if (sums[f] < sums[best]) best = f;
+    out[r * (rowBytes + 1)] = best; out.set(cand[best], r * (rowBytes + 1) + 1);
+  }
+  return out;
+}
+
+// ---------- PDF ----------
+const enc = new TextEncoder();
+const fmt = (x) => (Math.round(x * 1000) / 1000).toString();
+
+function pdfTextString(s) {
+  if (/^[\x20-\x7e]*$/.test(s)) return "(" + s.replace(/[\\()]/g, (c) => "\\" + c) + ")";
+  let hex = "FEFF";
+  for (const ch of s) {
+    const cp = ch.codePointAt(0);
+    const units = cp > 0xffff ? [0xd800 + ((cp - 0x10000) >> 10), 0xdc00 + ((cp - 0x10000) & 0x3ff)] : [cp];
+    for (const u of units) hex += u.toString(16).padStart(4, "0").toUpperCase();
+  }
+  return "<" + hex + ">";
+}
+const xmlEsc = (s) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
+
+function dates(d = new Date()) {
+  const p = (n, l = 2) => String(n).padStart(l, "0");
+  const off = -d.getTimezoneOffset(), sign = off >= 0 ? "+" : "-", oh = p(Math.floor(Math.abs(off) / 60)), om = p(Math.abs(off) % 60);
+  const Y = d.getFullYear(), M = p(d.getMonth() + 1), D = p(d.getDate()), h = p(d.getHours()), m = p(d.getMinutes()), s = p(d.getSeconds());
+  return { pdf: `D:${Y}${M}${D}${h}${m}${s}${sign}${oh}'${om}'`, iso: `${Y}-${M}-${D}T${h}:${m}:${s}${sign}${oh}:${om}` };
+}
+
+class PdfWriter {
+  constructor() { this.chunks = []; this.pos = 0; this.offsets = []; }
+  raw(b) { const u = typeof b === "string" ? enc.encode(b) : b; this.chunks.push(u); this.pos += u.length; }
+  reserve() { this.offsets.push(null); return this.offsets.length; }
+  obj(num, dict, stream) {
+    this.offsets[num - 1] = this.pos;
+    if (stream) {
+      this.raw(`${num} 0 obj\n${dict.replace(/>>\s*$/, "")}/Length ${stream.length}>>\nstream\n`);
+      this.raw(stream); this.raw("\nendstream\nendobj\n");
+    } else this.raw(`${num} 0 obj\n${dict}\nendobj\n`);
+  }
+}
+
+// pages: [{ tiff: parseTiff 結果 }] ；回傳 Uint8Array
+async function buildPdfA(parsedPages, title) {
+  const w = new PdfWriter();
+  w.raw("%PDF-1.7\n"); w.raw(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+  const nCatalog = w.reserve(), nPages = w.reserve(), nMeta = w.reserve(), nOI = w.reserve(), nICC = w.reserve(), nInfo = w.reserve();
+  const kids = [];
+
+  for (const t of parsedPages) {
+    const W = (t.width / t.dpiX) * 72, H = (t.height / t.dpiY) * 72;
+    const nPage = w.reserve(), nContent = w.reserve();
+    const images = []; let content = "";
+    const common = (iw, ih) => `/Type/XObject/Subtype/Image/Width ${iw}/Height ${ih}/ColorSpace${t.colorSpace}/BitsPerComponent ${t.bpc}` + (t.decode ? `/Decode${t.decode}` : "");
+    if (t.kind === "jpeg") {
+      for (let i = 0; i < t.bands.length; i++) {
+        const b = t.bands[i], n = w.reserve();
+        const parms = t.colorTransform === 0 ? "/DecodeParms<</ColorTransform 0>>" : "";
+        w.obj(n, `<<${common(b.w, b.h)}/Filter/DCTDecode${parms}>>`, b.data);
+        const bh = (b.h / t.height) * H, by = H - ((b.y + b.h) / t.height) * H, bw = (b.w / t.width) * W;
+        images.push([`Im${i}`, n]); content += `q ${fmt(bw)} 0 0 ${fmt(bh)} 0 ${fmt(by)} cm /Im${i} Do Q\n`;
+      }
+    } else {
+      const px = await rawPixels(t);
+      const n = w.reserve();
+      if (t.bpc >= 8) {
+        const bpp = t.spp * (t.bpc / 8);
+        const z = await streamTransform(pngFilter(px, t.width * bpp, t.height, bpp), "deflate", false);
+        w.obj(n, `<<${common(t.width, t.height)}/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors ${t.spp}/BitsPerComponent ${t.bpc}/Columns ${t.width}>>>>`, z);
+      } else {
+        const z = await streamTransform(px, "deflate", false);
+        w.obj(n, `<<${common(t.width, t.height)}/Filter/FlateDecode>>`, z);
+      }
+      images.push(["Im0", n]); content = `q ${fmt(W)} 0 0 ${fmt(H)} 0 0 cm /Im0 Do Q\n`;
+    }
+    w.obj(nContent, "<<>>", enc.encode(content));
+    const xo = images.map(([k, n]) => `/${k} ${n} 0 R`).join("");
+    w.obj(nPage, `<</Type/Page/Parent ${nPages} 0 R/MediaBox[0 0 ${fmt(W)} ${fmt(H)}]/Resources<</XObject<<${xo}>>>>/Contents ${nContent} 0 R>>`);
+    kids.push(nPage);
+  }
+
+  const d = dates();
+  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">
+<pdfaid:part>2</pdfaid:part>
+<pdfaid:conformance>B</pdfaid:conformance>
+<dc:format>application/pdf</dc:format>
+<dc:title><rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(title)}</rdf:li></rdf:Alt></dc:title>
+<xmp:CreateDate>${d.iso}</xmp:CreateDate>
+<xmp:ModifyDate>${d.iso}</xmp:ModifyDate>
+<xmp:MetadataDate>${d.iso}</xmp:MetadataDate>
+<xmp:CreatorTool>${xmlEsc(PRODUCER)}</xmp:CreatorTool>
+<pdf:Producer>${xmlEsc(PRODUCER)}</pdf:Producer>
+</rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
+${" ".repeat(100)}
+<?xpacket end="w"?>`;
+  w.obj(nMeta, "<</Type/Metadata/Subtype/XML>>", enc.encode(xmp));
+  w.obj(nICC, "<</N 3>>", b64ToBytes(SRGB_ICC_B64));
+  w.obj(nOI, `<</Type/OutputIntent/S/GTS_PDFA1/OutputConditionIdentifier(sRGB IEC61966-2.1)/Info(sRGB IEC61966-2.1)/DestOutputProfile ${nICC} 0 R>>`);
+  w.obj(nInfo, `<</Title${pdfTextString(title)}/Creator${pdfTextString(PRODUCER)}/Producer${pdfTextString(PRODUCER)}/CreationDate(${d.pdf})/ModDate(${d.pdf})>>`);
+  w.obj(nPages, `<</Type/Pages/Kids[${kids.map((k) => k + " 0 R").join(" ")}]/Count ${kids.length}>>`);
+  w.obj(nCatalog, `<</Type/Catalog/Pages ${nPages} 0 R/Metadata ${nMeta} 0 R/OutputIntents[${nOI} 0 R]>>`);
+
+  const xref = w.pos, size = w.offsets.length + 1;
+  let x = `xref\n0 ${size}\n0000000000 65535 f \n`;
+  for (const o of w.offsets) x += String(o).padStart(10, "0") + " 00000 n \n";
+  const idb = new Uint8Array(16); crypto.getRandomValues(idb);
+  const id = Array.from(idb, (b) => b.toString(16).padStart(2, "0")).join("");
+  x += `trailer\n<</Size ${size}/Root ${nCatalog} 0 R/Info ${nInfo} 0 R/ID[<${id}><${id}>]>>\nstartxref\n${xref}\n%%EOF\n`;
+  w.raw(x);
+  const out = new Uint8Array(w.pos); let p = 0;
+  for (const c of w.chunks) { out.set(c, p); p += c.length; }
+  return out;
+}
+
+// ---------- 分組 ----------
+const NAME_RE = /^(.+)_(\d+)\.tiff?$/i;
+function groupNames(names) {
+  const groups = new Map(), skipped = [];
+  for (const nm of names) {
+    if (!/\.tiff?$/i.test(nm)) continue;
+    const m = nm.match(NAME_RE);
+    if (!m) { skipped.push(nm); continue; }
+    if (!groups.has(m[1])) groups.set(m[1], []);
+    groups.get(m[1]).push({ page: parseInt(m[2], 10), name: nm });
+  }
+  const list = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "zh-Hant", { numeric: true }))
+    .map(([item, pages]) => {
+      pages.sort((a, b) => a.page - b.page);
+      const nums = pages.map((p) => p.page);
+      const gap = nums.some((n, i) => n !== i + 1);
+      return { item, pages, warning: gap ? `頁序不連續：${nums.join(", ")}` : "" };
+    });
+  return { groups: list, skipped };
+}
+
+if (typeof module !== "undefined") module.exports = { parseTiff, buildPdfA, groupNames, TiffError };
+
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+let root = null, jobs = [];
+
+if (!window.showDirectoryPicker) { $("unsupported").classList.remove("hidden"); $("pick").disabled = true; $("pickCompat").classList.add("primary"); }
+
+// ---------- 相容模式（瀏覽器不允許 showDirectoryPicker 時） ----------
+// 用 <input webkitdirectory> 讀檔，在記憶體裡模擬 FileSystemDirectoryHandle；寫入與刪除先記下來，最後打包 ZIP 下載
+const nfErr = (n) => new DOMException(`找不到 ${n}`, "NotFoundError");
+class MemFileHandle {
+  constructor(name, file, root, path) { this.kind = "file"; this.name = name; this._file = file; this._root = root; this._path = path; }
+  async getFile() { return this._file; }
+  async createWritable() {
+    const parts = [], h = this;
+    return {
+      async write(d) { parts.push(d instanceof Uint8Array ? d.slice() : d); },
+      async close() { h._file = new File(parts, h.name, { lastModified: Date.now() }); h._root._changed.set(h._path, h); h._root._removed.delete(h._path); compatUpdate && compatUpdate(); },
+    };
+  }
+}
+class MemDirHandle {
+  constructor(name, root, path) { this.kind = "directory"; this.name = name; this._m = new Map(); this._root = root || this; this._path = path || ""; if (!root) { this._changed = new Map(); this._removed = new Set(); } }
+  _p(n) { return this._path ? this._path + "/" + n : n; }
+  async *entries() { for (const [n, h] of [...this._m]) yield [n, h]; }
+  async *values() { for (const h of [...this._m.values()]) yield h; }
+  async *keys() { for (const n of [...this._m.keys()]) yield n; }
+  [Symbol.asyncIterator]() { return this.entries(); }
+  async getFileHandle(n, o = {}) {
+    let h = this._m.get(n);
+    if (h && h.kind !== "file") throw new DOMException(`${n} 是資料夾`, "TypeMismatchError");
+    if (!h) { if (!o.create) throw nfErr(n); h = new MemFileHandle(n, new File([], n, { lastModified: Date.now() }), this._root, this._p(n)); this._m.set(n, h); }
+    return h;
+  }
+  async getDirectoryHandle(n, o = {}) {
+    let h = this._m.get(n);
+    if (h && h.kind !== "directory") throw new DOMException(`${n} 是檔案`, "TypeMismatchError");
+    if (!h) { if (!o.create) throw nfErr(n); h = new MemDirHandle(n, this._root, this._p(n)); this._m.set(n, h); }
+    return h;
+  }
+  async removeEntry(n) {
+    const h = this._m.get(n); if (!h) throw nfErr(n);
+    this._m.delete(n); const p = this._p(n);
+    this._root._changed.delete(p);
+    if (h._orig) this._root._removed.add(p);
+    compatUpdate && compatUpdate();
+  }
+}
+function memDirFromFiles(files) {
+  const first = files[0].webkitRelativePath || files[0].name;
+  const root = new MemDirHandle(first.split("/")[0]);
+  for (const f of files) {
+    const parts = (f.webkitRelativePath || f.name).split("/").slice(1);
+    if (!parts.length) continue;
+    let d = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      let nd = d._m.get(parts[i]);
+      if (!nd) { nd = new MemDirHandle(parts[i], root, d._p(parts[i])); d._m.set(parts[i], nd); }
+      d = nd;
+    }
+    const n = parts[parts.length - 1];
+    const h = new MemFileHandle(n, f, root, d._p(n)); h._orig = true; d._m.set(n, h);
+  }
+  return root;
+}
+function compatUpdate() {
+  const r = root; if (!(r instanceof MemDirHandle)) return;
+  const nc = r._changed.size;
+  $("compatDl").disabled = !nc;
+  $("compatDlMsg").textContent = nc ? `待下載：${nc} 個檔案` : "目前沒有要下載的檔案";
+}
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8, c = 0xffffffff) { for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return c; }
+// 不壓縮（TIFF 本身已壓縮）的 ZIP；UTF-8 檔名
+async function makeZip(entries) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+  for (const { path, blob } of entries) {
+    const name = enc.encode(path), size = blob.size;
+    let c = 0xffffffff; const CH = 32 << 20;
+    for (let p = 0; p < size; p += CH) c = crc32(new Uint8Array(await blob.slice(p, p + CH).arrayBuffer()), c);
+    c = (c ^ 0xffffffff) >>> 0;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dt, true); lh.setUint16(12, dd, true); lh.setUint32(14, c, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(lh, name, blob);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, dt, true); ch.setUint16(14, dd, true); ch.setUint32(16, c, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    cen.push(ch, name);
+    off += 30 + name.length + size;
+  }
+  const cenSize = cen.reduce((a, x) => a + (x.byteLength), 0);
+  const eo = new DataView(new ArrayBuffer(22));
+  eo.setUint32(0, 0x06054b50, true); eo.setUint16(8, entries.length, true); eo.setUint16(10, entries.length, true);
+  eo.setUint32(12, cenSize, true); eo.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, eo], { type: "application/zip" });
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function compatDownload() {
+  const r = root; if (!(r instanceof MemDirHandle)) return;
+  $("compatDl").disabled = true; $("compatDlMsg").textContent = "打包中…";
+  try {
+    const items = [...r._changed].map(([p, h]) => ({ path: r.name + "/" + p, blob: h._file }));
+    const LIM = 3.5 * 1024 ** 3, groups = [[]]; let sz = 0;
+    for (const it of items) { if (sz + it.blob.size > LIM && groups[groups.length - 1].length) { groups.push([]); sz = 0; } groups[groups.length - 1].push(it); sz += it.blob.size; }
+    for (let i = 0; i < groups.length; i++) downloadBlob(await makeZip(groups[i]), `${r.name}_PDF_${stamp()}${groups.length > 1 ? `_${i + 1}` : ""}.zip`);
+    r._changed.clear();
+    $("compatDlMsg").textContent = `已下載 ${groups.length} 個 ZIP。ZIP 裡是「${r.name}」資料夾，把它複製到原本「${r.name}」所在的位置，選「合併／取代」即可。`;
+  } catch (e) { $("compatDlMsg").textContent = "打包失敗：" + e.message; compatUpdate(); }
+}
+async function openRoot(dir) {
+  root = dir;
+  $("folderName").textContent = dir.name + (dir instanceof MemDirHandle ? "（相容模式）" : "");
+  $("folderName").classList.remove("small");
+  $("compatBar").classList.toggle("hidden", !(dir instanceof MemDirHandle));
+  $("progressWrap").classList.add("hidden");
+  await scan();
+  compatUpdate();
+}
+$("pickCompat").onclick = () => $("dirInput").click();
+$("dirInput").onchange = async (e) => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return;
+  if (root instanceof MemDirHandle && root._changed.size && !confirm("還有轉好但尚未下載的 PDF，換資料夾後會遺失。確定要換？")) return;
+  $("compatInfo").textContent = `（讀到 ${files.length} 個檔案）`;
+  try { await openRoot(memDirFromFiles(files)); } catch (err) { alert("讀取資料夾失敗：" + err.message); }
+};
+$("compatDl").onclick = compatDownload;
+window.addEventListener("beforeunload", (e) => { if (root instanceof MemDirHandle && root._changed.size) { e.preventDefault(); e.returnValue = ""; } });
+
+const isTif = (n) => /\.tiff?$/i.test(n);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function listDir(dir) {
+  const files = [], dirs = [];
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind === "file") files.push(name); else dirs.push([name, h]);
+  }
+  return { files, dirs };
+}
+
+async function existingNames(dir, outName) {
+  try { const o = await dir.getDirectoryHandle(outName); return new Set((await listDir(o)).files); }
+  catch { return new Set(); }
+}
+
+async function scan() {
+  const outName = $("outName").value.trim() || "pdf";
+  jobs = [];
+  const top = await listDir(root);
+  if (top.files.some(isTif)) jobs.push({ label: root.name, dir: root, files: top.files });
+  else {
+    top.dirs.sort((a, b) => a[0].localeCompare(b[0], "zh-Hant", { numeric: true }));
+    for (const [name, h] of top.dirs) {
+      if (name === outName || name.startsWith(".") || name.startsWith("_")) continue;
+      const l = await listDir(h);
+      if (l.files.some(isTif)) jobs.push({ label: name, dir: h, files: l.files });
+    }
+  }
+  for (const j of jobs) {
+    const g = groupNames(j.files);
+    j.groups = g.groups; j.skipped = g.skipped;
+    j.existing = await existingNames(j.dir, outName);
+  }
+  render();
+}
+
+function itemNo(item) { const m = item.match(/(\d+)$/); return m ? parseInt(m[1], 10) : null; }
+function readRange() {
+  if ($("rAll").checked) return { from: null, to: null };
+  const f = $("rFrom").value.trim(), t = $("rTo").value.trim();
+  const from = f === "" ? null : parseInt(f, 10), to = t === "" ? null : parseInt(t, 10);
+  return { from: Number.isNaN(from) ? null : from, to: Number.isNaN(to) ? null : to };
+}
+function inRange(item) {
+  const { from, to } = readRange();
+  if (from === null && to === null) return true;
+  const n = itemNo(item); if (n === null) return false;
+  return (from === null || n >= from) && (to === null || n <= to);
+}
+function render() {
+  const over = $("overwrite").checked;
+  let html = "", total = 0;
+  if (!jobs.length) html = `<div class="card">這個資料夾和它下一層的子資料夾裡都找不到 TIFF。</div>`;
+  jobs.forEach((j, ji) => {
+    const nIn = j.groups.filter((g) => inRange(g.item)).length;
+    html += `<div class="folderHead">📁 ${esc(j.label)}　<span class="small">${j.groups.length} 件${nIn !== j.groups.length ? `，範圍內 ${nIn} 件` : ""}</span></div>`;
+    if (j.skipped.length) html += `<div class="st-warn small">檔名不符規則、不會處理：${j.skipped.map(esc).join("、")}</div>`;
+    html += `<table><thead><tr><th style="width:24%">輸出檔</th><th style="width:7%">頁數</th><th>來源 TIFF</th><th style="width:26%">狀態</th></tr></thead><tbody>`;
+    j.groups.forEach((g, gi) => {
+      const pdfName = g.item + ".pdf";
+      let st = g.status;
+      if (!inRange(g.item)) { html += `<tr class="out"><td>${esc(pdfName)}</td><td>${g.pages.length}</td><td class="files">${g.pages.map((p) => esc(p.name)).join("<br>")}</td><td id="st-${ji}-${gi}"><span class="st-skip">不在範圍內</span></td></tr>`; return; }
+      if (!st) {
+        if (j.existing.has(pdfName) && !over) st = `<span class="st-skip">已存在，會略過</span>`;
+        else if (g.warning) st = `<span class="st-warn">⚠ ${esc(g.warning)}（仍會轉換）</span>`;
+        else st = j.existing.has(pdfName) ? `<span class="st-warn">已存在，會覆蓋</span>` : "待轉換";
+      }
+      html += `<tr><td>${esc(pdfName)}</td><td>${g.pages.length}</td><td class="files">${g.pages.map((p) => esc(p.name)).join("<br>")}</td><td id="st-${ji}-${gi}">${st}</td></tr>`;
+      total++;
+    });
+    html += `</tbody></table>`;
+  });
+  $("plan").innerHTML = html;
+  $("run").disabled = total === 0;
+}
+
+$("pick").onclick = async () => {
+  let dir;
+  try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); }
+  catch (e) {
+    $("folderName").textContent = "尚未選擇（瀏覽器拒絕：" + e.name + "）";
+    $("pickCompat").classList.add("primary"); $("pickCompat").focus();
+    alert("瀏覽器沒有把資料夾交給這個頁面（" + e.name + "）。\n\n如果你剛剛有選資料夾並按了「選取」，代表這台電腦的瀏覽器不允許網頁直接寫入資料夾。可以到 chrome://settings/content/fileSystemWrite 把 file:/// 從「不允許」移除後重試，或改按旁邊的「相容模式選資料夾」：轉好的 PDF 會打包成 ZIP 下載。");
+    return;
+  }
+  await openRoot(dir);
+};
+$("overwrite").onchange = () => { jobs.forEach((j) => j.groups.forEach((g) => (g.status = null))); render(); };
+$("outName").onchange = () => root && scan();
+$("rAll").onchange = $("rSome").onchange = () => {
+  const on = $("rSome").checked; $("rFrom").disabled = $("rTo").disabled = !on;
+  if (on) $("rFrom").focus();
+  jobs.forEach((j) => j.groups.forEach((g) => (g.status = null))); render();
+};
+$("rFrom").oninput = $("rTo").oninput = () => { jobs.forEach((j) => j.groups.forEach((g) => (g.status = null))); render(); };
+
+function nowStr() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function stamp() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+const csvCell = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+async function writeFile(dir, name, data) {
+  const fh = await dir.getFileHandle(name, { create: true });
+  const ws = await fh.createWritable();
+  await ws.write(data); await ws.close();
+}
+
+$("run").onclick = async () => {
+  const outName = $("outName").value.trim() || "pdf";
+  if (/[\\/:*?"<>|]/.test(outName)) { alert("輸出資料夾名稱不能包含 \\ / : * ? \" < > |"); return; }
+  const over = $("overwrite").checked;
+  $("run").disabled = $("pick").disabled = true;
+  $("progressWrap").classList.remove("hidden");
+  const { from, to } = readRange();
+  if (from !== null && to !== null && from > to) { alert("件號範圍的「從」不能大於「到」"); $("run").disabled = $("pick").disabled = false; return; }
+  const all = jobs.reduce((n, j) => n + j.groups.filter((g) => inRange(g.item)).length, 0);
+  if (!all) { alert("範圍內沒有可以轉換的件"); $("run").disabled = $("pick").disabled = false; return; }
+  let done = 0, ok = 0, fail = 0, skip = 0;
+  $("bar").max = all; $("bar").value = 0; $("summary").textContent = "準備中…";
+
+  for (let ji = 0; ji < jobs.length; ji++) {
+    const j = jobs[ji];
+    if (!j.groups.some((g) => inRange(g.item))) continue;
+    const outDir = await j.dir.getDirectoryHandle(outName, { create: true });
+    const log = [["件號", "頁數", "來源檔案", "輸出檔", "位元組", "狀態", "說明", "時間"]];
+    for (let gi = 0; gi < j.groups.length; gi++) {
+      const g = j.groups[gi], pdfName = g.item + ".pdf", cell = $(`st-${ji}-${gi}`);
+      if (!inRange(g.item)) continue;
+      const srcList = g.pages.map((p) => p.name).join(" | ");
+      $("summary").textContent = `處理中：${j.label} / ${pdfName}（${done + 1} / ${all}）`;
+      if (j.existing.has(pdfName) && !over) {
+        cell.innerHTML = g.status = `<span class="st-skip">已存在，略過</span>`; skip++;
+        log.push([g.item, g.pages.length, srcList, pdfName, "", "略過", "已存在", nowStr()]);
+      } else {
+        cell.innerHTML = "轉換中…";
+        try {
+          const parsed = [];
+          for (const p of g.pages) {
+            const f = await (await j.dir.getFileHandle(p.name)).getFile();
+            try { parsed.push(parseTiff(new Uint8Array(await f.arrayBuffer()))); }
+            catch (e) { throw new Error(`${p.name}：${e.message}`); }
+          }
+          const pdf = await buildPdfA(parsed, g.item);
+          await writeFile(outDir, pdfName, pdf);
+          j.existing.add(pdfName);
+          const notes = [g.warning, ...new Set(parsed.flatMap((t) => t.warnings))].filter(Boolean);
+          const mb = (pdf.length / 1048576).toFixed(1);
+          cell.innerHTML = g.status = `<span class="st-ok">✓ 完成 ${mb} MB</span>` + (notes.length ? `<br><span class="st-warn small">⚠ ${esc(notes.join("；"))}</span>` : "");
+          ok++;
+          log.push([g.item, g.pages.length, srcList, pdfName, pdf.length, "完成", notes.join("；"), nowStr()]);
+        } catch (e) {
+          cell.innerHTML = g.status = `<span class="st-err">✗ 失敗：${esc(e.message)}</span>`; fail++;
+          log.push([g.item, g.pages.length, srcList, pdfName, "", "失敗", e.message, nowStr()]);
+        }
+      }
+      done++; $("bar").value = done;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    if (log.length === 1) continue;
+    const csv = "﻿" + log.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    try { await writeFile(outDir, `轉檔紀錄_${stamp()}.csv`, new Blob([csv], { type: "text/csv" })); } catch (e) { console.warn(e); }
+  }
+  $("summary").innerHTML = `全部結束：完成 <span class="st-ok">${ok}</span>、略過 ${skip}、失敗 <span class="st-err">${fail}</span>。PDF 在各資料夾的「${esc(outName)}」子資料夾裡。`;
+  $("pick").disabled = false; $("run").disabled = false;
+};
+</script>
+</body>
+</html>
